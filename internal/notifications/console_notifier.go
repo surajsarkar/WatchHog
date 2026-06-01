@@ -20,12 +20,12 @@ func (notifier ConsoleNotifier) SendAlert(alert models.AlertData) error {
 	fmt.Printf("Timestamp: %s\n", alert.Snapshot.Timestamp.Format("2006-01-02 15:04:05"))
 	
 	topHog := "None"
-	if len(alert.Snapshot.TopKProcesses) > 0 {
+	if len(alert.Snapshot.Processes) > 0 {
 		topHog = fmt.Sprintf("%s (PID: %d) CPU: %.2f%% Mem: %.2f%%", 
-			alert.Snapshot.TopKProcesses[0].Name, 
-			alert.Snapshot.TopKProcesses[0].PID,
-			alert.Snapshot.TopKProcesses[0].CPUPercentage,
-			alert.Snapshot.TopKProcesses[0].MemPercentage,
+			alert.Snapshot.Processes[0].Name, 
+			alert.Snapshot.Processes[0].PID,
+			alert.Snapshot.Processes[0].CPUPercentage,
+			alert.Snapshot.Processes[0].MemPercentage,
 		)
 	}
 	
