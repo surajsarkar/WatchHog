@@ -1,4 +1,33 @@
-# Watchtower
+<pre>
+        \   |   /
+      - - ( O ) - -
+        /   |   \
+          __|__
+         |     |
+         |_____|
+          |   |
+          |___|
+         /     \
+        /       \
+       /_________\
+       |    _    |
+       |   | |   |
+      _|___|_|___|_
+     /_____________\
+
+ _       __      __       __    __                         
+| |     / /___ _/ /______/ /_  / /_____ _      _____  _____
+| | /| / / __ `/ __/ ___/ __ \/ __/ __ \ | /| / / _ \/ ___/
+| |/ |/ / /_/ / /_/ /__/ / / / /_/ /_/ / |/ |/ /  __/ /    
+|__/|__/\__,_/\__/\___/_/ /_/\__/\____/|__/|__/\___/_/     
+
+</pre>
+  
+<div align="center">
+**A low-overhead, highly concurrent system monitor and alerting daemon.**
+</div>
+
+---
 
 Watchtower is a highly concurrent, low-overhead system monitor and alerting daemon built in Go. It tracks CPU usage, memory consumption, and identifies specific resource-hogging processes in real-time.
 
