@@ -4,10 +4,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"watchtower/internal/models"
+	"github.com/charmbracelet/lipgloss"
 )
 
-// activeView is a custom type to track which screen the user is on.
 type activeView int
 
 const (
@@ -16,82 +15,85 @@ const (
 	viewSettings
 )
 
-// MainModel is the absolute root of our TUI application.
 type MainModel struct {
-	currentView    activeView
-	latestSnapshot *models.ResourceSnapshot
-	fetchError     error
+	currentView activeView
+	dashboard   DashboardModel
 }
 
-// NewMainModel initializes the starting state of the user interface.
 func NewMainModel() MainModel {
 	return MainModel{
 		currentView: viewLiveDashboard,
+		dashboard:   NewDashboardModel(),
 	}
 }
 
-// tickMsg is an empty struct used just to trigger the polling loop.
 type tickMsg struct{}
 
-// tickCommand tells Bubble Tea to wait 2 seconds and then send a tickMsg.
 func tickCommand() tea.Cmd {
 	return tea.Tick(time.Second*2, func(t time.Time) tea.Msg {
 		return tickMsg{}
 	})
 }
 
-// Init is the first function called by Bubble Tea when the app starts.
 func (model MainModel) Init() tea.Cmd {
-	// Immediately fetch data on startup, and start the polling loop.
 	return tea.Batch(fetchLiveMetrics, tickCommand())
 }
 
-// Update handles incoming events (like keyboard presses) and returns the modified state.
 func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
-	switch message := message.(type) {
+	var cmds []tea.Cmd
 
+	switch message := message.(type) {
 	case tea.KeyMsg:
-		switch message.String() {
-		case "q", "ctrl+c":
-			// Time to pack it up and go home.
-			return model, tea.Quit
-		case "tab":
-			// Cycle endlessly through our three main tabs.
-			model.currentView = (model.currentView + 1) % 3
+		// We only intercept Tab and Q globally if the dashboard isn't doing something critical
+		// like typing in the search bar or viewing a popup.
+		searchActive := model.currentView == viewLiveDashboard && model.dashboard.searchInput.Focused()
+		popupActive := model.currentView == viewLiveDashboard && model.dashboard.showPopup
+
+		if !searchActive {
+			switch message.String() {
+			case "ctrl+c":
+				return model, tea.Quit
+			case "q":
+				if !popupActive {
+					return model, tea.Quit
+				}
+			case "tab":
+				model.currentView = (model.currentView + 1) % 3
+				return model, nil
+			}
 		}
 
 	case tickMsg:
-		// Every few seconds, we ask the background command to fetch data again
-		// and we queue up the NEXT tick.
-		return model, tea.Batch(fetchLiveMetrics, tickCommand())
-
-	case metricsReceivedMsg:
-		// The fetchLiveMetrics command finished and gave us this message.
-		if message.err != nil {
-			model.fetchError = message.err
-		} else {
-			model.fetchError = nil
-			model.latestSnapshot = &message.snapshot
-		}
+		cmds = append(cmds, tea.Batch(fetchLiveMetrics, tickCommand()))
 	}
 
-	return model, nil
+	// Route all messages down to the active sub-model
+	if model.currentView == viewLiveDashboard {
+		newDash, cmd := model.dashboard.Update(message)
+		model.dashboard = newDash
+		cmds = append(cmds, cmd)
+	}
+
+	return model, tea.Batch(cmds...)
 }
 
-// View actually renders the string that gets printed to the terminal screen.
 func (model MainModel) View() string {
-	header := " Watchtower System Monitor \n"
-	header += " Navigation: [Tab] switch views | [Q] quit\n"
-	header += " ------------------------------------------\n\n"
+	header := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("229")).
+		Background(lipgloss.Color("57")).
+		Padding(0, 1).
+		Render(" Watchtower | [Tab] Switch Views | [Q] Quit | [/] Search | [Enter] Inspect ")
+	
+	header += "\n"
 
 	var content string
 	switch model.currentView {
 	case viewLiveDashboard:
-		content = renderDashboard(model.latestSnapshot, model.fetchError)
+		content = model.dashboard.View()
 	case viewReplayer:
-		content = " [TIME-TRAVEL REPLAYER]\n Scrubber for historical JSONL logs goes here..."
+		content = "\n [TIME-TRAVEL REPLAYER]\n Scrubber for historical JSONL logs goes here..."
 	case viewSettings:
-		content = renderSettings()
+		content = "\n" + renderSettings()
 	}
 
 	return header + content
