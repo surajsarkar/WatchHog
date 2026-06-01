@@ -15,11 +15,11 @@ type ProcessStats struct {
 // ResourceSnapshot represents the state of the system at a given point in time.
 // This is the core payload that our goroutines will pass around.
 type ResourceSnapshot struct {
-	Timestamp      time.Time      `json:"timestamp"`
-	TotalCPUPrcnt  float64        `json:"total_cpu_prcnt"`
-	TotalMemBytes  uint64         `json:"total_mem_bytes"`
-	TotalMemPrcnt  float64        `json:"total_mem_prcnt"`
-	TopKProcesses  []ProcessStats `json:"top_k_processes"`
+	Timestamp             time.Time      `json:"timestamp"`
+	TotalCPUPercentage    float64        `json:"total_cpu_percentage"`
+	TotalMemoryBytes      uint64         `json:"total_memory_bytes"`
+	TotalMemoryPercentage float64        `json:"total_memory_percentage"`
+	TopKProcesses         []ProcessStats `json:"top_k_processes"`
 }
 
 // AlertData is the payload sent to Notifiers when a threshold is breached.
@@ -37,8 +37,8 @@ type Notifier interface {
 
 // Config holds the daemon configuration.
 type Config struct {
-	MemThresholdPrcnt float64
-	CPUThresholdPrcnt float64
-	TopK              int
-	PollInterval      time.Duration
+	MemoryThresholdPercentage float64
+	CPUThresholdPercentage    float64
+	TopK                      int
+	PollInterval              time.Duration
 }
