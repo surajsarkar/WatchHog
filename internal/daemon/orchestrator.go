@@ -15,10 +15,11 @@ type Orchestrator struct {
 	config       models.Config
 	logFile      *os.File
 	alertChannel chan models.AlertData
+	apiServer    *APIServer
 }
 
 // NewOrchestrator creates a new Orchestrator, opening the historical log file.
-func NewOrchestrator(config models.Config, logFilePath string, alertChannel chan models.AlertData) (*Orchestrator, error) {
+func NewOrchestrator(config models.Config, logFilePath string, alertChannel chan models.AlertData, apiServer *APIServer) (*Orchestrator, error) {
 	// Open the file in append mode. Create it if it doesn't exist.
 	file, err := os.OpenFile(logFilePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
@@ -29,6 +30,7 @@ func NewOrchestrator(config models.Config, logFilePath string, alertChannel chan
 		config:       config,
 		logFile:      file,
 		alertChannel: alertChannel,
+		apiServer:    apiServer,
 	}, nil
 }
 
@@ -59,6 +61,11 @@ func (orchestrator *Orchestrator) Run(context context.Context) {
 
 // processSnapshot handles a single snapshot: logging it and checking against thresholds.
 func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.ResourceSnapshot) {
+	// 0. Update the API server so the TUI can fetch the absolute latest live data.
+	if orchestrator.apiServer != nil {
+		orchestrator.apiServer.UpdateLatestSnapshot(systemSnapshot)
+	}
+
 	// 1. Write structured log for our UI "time-travel" debugging feature later.
 	orchestrator.writeToJSONLLog(systemSnapshot)
 
