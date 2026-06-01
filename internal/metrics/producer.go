@@ -12,8 +12,11 @@ import (
 	"github.com/shirou/gopsutil/v3/process"
 )
 
-// StartProducer starts a goroutine that gathers system metrics at the given interval
-// and sends them to the snapshot channel. It stops when the context is cancelled.
+// We cache process pointers globally for the producer because gopsutil's process.Percent(0)
+// calculates CPU usage based on the time elapsed since the *last time it was called on that specific struct*.
+// If we recreate the structs every tick, CPU usage will always be 0.
+var processCache = make(map[int32]*process.Process)
+
 func StartProducer(context context.Context, interval time.Duration, topK int, snapshotChannel chan<- models.ResourceSnapshot) {
 	go func() {
 		ticker := time.NewTicker(interval)
@@ -24,15 +27,11 @@ func StartProducer(context context.Context, interval time.Duration, topK int, sn
 			case <-context.Done():
 				return
 			case <-ticker.C:
-				systemSnapshot, err := gatherMetrics(topK)
+				systemSnapshot, err := gatherMetrics()
 				if err != nil {
-					// In a real daemon, we would log this to a standard logger.
-					// For now, we skip the cycle if we can't read the OS stats.
 					continue
 				}
 
-				// Send the snapshot. We use a select here just in case the consumer
-				// is blocked and context cancels in the meantime.
 				select {
 				case snapshotChannel <- systemSnapshot:
 				case <-context.Done():
@@ -43,56 +42,70 @@ func StartProducer(context context.Context, interval time.Duration, topK int, sn
 	}()
 }
 
-// gatherMetrics reaches out to the OS and builds the ResourceSnapshot payload.
-func gatherMetrics(topK int) (models.ResourceSnapshot, error) {
+func gatherMetrics() (models.ResourceSnapshot, error) {
 	systemSnapshot := models.ResourceSnapshot{
 		Timestamp: time.Now(),
 	}
 
-	// 1. Total Memory
 	virtualMemoryInfo, err := mem.VirtualMemory()
+	var totalInstalledMemory uint64
 	if err == nil {
 		systemSnapshot.TotalMemoryBytes = virtualMemoryInfo.Used
 		systemSnapshot.TotalMemoryPercentage = virtualMemoryInfo.UsedPercent
+		totalInstalledMemory = virtualMemoryInfo.Total
 	}
 
-	// 2. Total CPU (passing 0 interval means we don't block here, it calculates since last call)
 	cpuUsagePercentages, err := cpu.Percent(0, false)
 	if err == nil && len(cpuUsagePercentages) > 0 {
 		systemSnapshot.TotalCPUPercentage = cpuUsagePercentages[0]
 	}
 
-	// 3. Process Level Metrics
 	systemProcesses, err := process.Processes()
 	if err != nil {
 		return systemSnapshot, err
 	}
 
 	var processStatisticsList []models.ProcessStats
-	for _, processInfo := range systemProcesses {
-		processName, _ := processInfo.Name()
-		cpuUsagePercentage, _ := processInfo.CPUPercent()
-		memoryUsagePercentage, _ := processInfo.MemoryPercent()
-		memoryInformation, _ := processInfo.MemoryInfo()
+	newCache := make(map[int32]*process.Process)
+
+	for _, p := range systemProcesses {
+		// Use cached process if it exists to get accurate CPU delta
+		cachedProc, exists := processCache[p.Pid]
+		if !exists {
+			cachedProc = p
+		}
+		newCache[p.Pid] = cachedProc
+
+		processName, _ := cachedProc.Name()
+		// Passing 0 uses the delta since the last time we called Percent on this specific cachedProc
+		cpuUsagePercentage, _ := cachedProc.Percent(0) 
+		memoryInformation, _ := cachedProc.MemoryInfo()
 
 		var memoryUsedInBytes uint64
 		if memoryInformation != nil {
 			memoryUsedInBytes = memoryInformation.RSS
 		}
 
-		// Only care about processes actually doing something to keep our payload light
-		if cpuUsagePercentage > 0.1 || memoryUsagePercentage > 0.1 {
+		// Calculate true memory percentage against total installed RAM
+		memPercentage := 0.0
+		if totalInstalledMemory > 0 {
+			memPercentage = (float64(memoryUsedInBytes) / float64(totalInstalledMemory)) * 100.0
+		}
+
+		if cpuUsagePercentage > 0.1 || memPercentage > 0.1 {
 			processStatisticsList = append(processStatisticsList, models.ProcessStats{
-				PID:           processInfo.Pid,
+				PID:           cachedProc.Pid,
 				Name:          processName,
 				CPUPercentage: cpuUsagePercentage,
-				MemPercentage: float64(memoryUsagePercentage),
+				MemPercentage: memPercentage,
 				MemBytes:      memoryUsedInBytes,
 			})
 		}
 	}
 
-	// Sort by CPU usage descending (fallback to Memory usage if CPU is identical)
+	// Swap the cache to clear out dead processes
+	processCache = newCache
+
 	sort.Slice(processStatisticsList, func(i, j int) bool {
 		if processStatisticsList[i].CPUPercentage == processStatisticsList[j].CPUPercentage {
 			return processStatisticsList[i].MemBytes > processStatisticsList[j].MemBytes
@@ -100,12 +113,7 @@ func gatherMetrics(topK int) (models.ResourceSnapshot, error) {
 		return processStatisticsList[i].CPUPercentage > processStatisticsList[j].CPUPercentage
 	})
 
-	// Truncate to Top K processes
-	if len(processStatisticsList) > topK {
-		systemSnapshot.TopKProcesses = processStatisticsList[:topK]
-	} else {
-		systemSnapshot.TopKProcesses = processStatisticsList
-	}
+	systemSnapshot.Processes = processStatisticsList
 
 	return systemSnapshot, nil
 }
