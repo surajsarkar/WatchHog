@@ -91,7 +91,7 @@ func (model MainModel) View() string {
 	case viewReplayer:
 		content = " [TIME-TRAVEL REPLAYER]\n Scrubber for historical JSONL logs goes here..."
 	case viewSettings:
-		content = " [SETTINGS VIEW]\n Sliders and toggles go here..."
+		content = renderSettings()
 	}
 
 	return header + content
