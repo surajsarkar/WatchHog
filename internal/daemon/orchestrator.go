@@ -83,6 +83,11 @@ func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.Resource
 
 // writeToJSONLLog serializes the snapshot and appends it to the log file.
 func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.ResourceSnapshot) {
+	// Truncate the processes array to TopK so our log file doesn't explode in size
+	if len(systemSnapshot.Processes) > orchestrator.config.TopK {
+		systemSnapshot.Processes = systemSnapshot.Processes[:orchestrator.config.TopK]
+	}
+
 	// Convert the snapshot struct to a JSON byte array.
 	jsonData, err := json.Marshal(systemSnapshot)
 	if err != nil {
