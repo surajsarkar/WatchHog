@@ -19,7 +19,7 @@ type ResourceSnapshot struct {
 	TotalCPUPercentage    float64        `json:"total_cpu_percentage"`
 	TotalMemoryBytes      uint64         `json:"total_memory_bytes"`
 	TotalMemoryPercentage float64        `json:"total_memory_percentage"`
-	TopKProcesses         []ProcessStats `json:"top_k_processes"`
+	Processes             []ProcessStats `json:"processes"`
 }
 
 // AlertData is the payload sent to Notifiers when a threshold is breached.
