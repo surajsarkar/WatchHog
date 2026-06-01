@@ -162,33 +162,35 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		}
 
 		// Activate search bar
-		if msg.String() == "/" {
-			if !m.searchInput.Focused() {
-				m.searchInput.Focus()
-				m.table.Blur()
-				return m, nil
-			}
+		if msg.String() == "/" && !m.searchInput.Focused() {
+			m.searchInput.Focus()
+			m.table.Blur()
+			return m, nil
 		}
 
-		// Escape from search bar
-		if msg.String() == "esc" {
-			if m.searchInput.Focused() {
+		if m.searchInput.Focused() {
+			// Escape completely clears search and returns to table
+			if msg.String() == "esc" {
 				m.searchInput.Blur()
 				m.searchInput.SetValue("")
 				m.table.Focus()
 				m.updateTable()
 				return m, nil
 			}
-		}
-
-		// Enter from either search or table
-		if msg.String() == "enter" {
-			if m.searchInput.Focused() {
-				// Done searching, go back to table
+			
+			// Navigation or confirmation keys gracefully shift focus back to the table
+			if msg.String() == "enter" || msg.String() == "tab" || msg.String() == "down" {
 				m.searchInput.Blur()
 				m.table.Focus()
-			} else {
-				// Open popup for selected process
+				
+				// If it's down arrow, let it fall through so the table handles the movement
+				if msg.String() != "down" {
+					return m, nil
+				}
+			}
+		} else if m.table.Focused() {
+			// Enter key on a selected row opens the detail popup
+			if msg.String() == "enter" {
 				row := m.table.SelectedRow()
 				if row != nil && m.latestSnapshot != nil {
 					pid, _ := strconv.Atoi(row[0])
@@ -201,8 +203,8 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 						}
 					}
 				}
+				return m, nil
 			}
-			return m, nil
 		}
 	}
 
