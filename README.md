@@ -39,7 +39,7 @@ Watchtower was born out of sheer frustration. Working at a startup with a resour
 
 We enabled AWS CloudWatch and eventually tried Prometheus, but we hit a wall. They provided beautiful dashboards showing *that* memory was spiking, but they gave us absolutely no clue as to *what specific process* was actually causing the hog. 
 
-Out of desperation, we wrote a crude polling script that would monitor the instance and, upon crossing a threshold, fire an email to the dev team with a log of the top resource-consuming processes. It instantly solved our problem and helped us catch the memory leaks. 
+Out of desperation, I wrote a crude polling script that would monitor the instance and, upon crossing a threshold, fire an email to the dev team with a log of the top resource-consuming processes. It instantly solved our problem and helped us catch the memory leaks. 
 
 Watchtower is the structured, open-source, compiled Go version of that life-saving script—built so no other team has to blindly guess what is crashing their servers at 3:00 AM.
 
