@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -44,6 +46,26 @@ func main() {
 	}
 }
 
+func loadConfig(path string) models.Config {
+	defaultConfig := models.Config{
+		CPUThresholdPercentage:    80.0,
+		MemoryThresholdPercentage: 90.0,
+		TopK:                      5,
+		PollInterval:              2 * time.Second,
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return defaultConfig
+	}
+
+	var cfg models.Config
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return defaultConfig
+	}
+	return cfg
+}
+
 func runDaemon(cmd *cobra.Command, args []string) {
 	fmt.Println("Starting Watchtower Daemon...")
 
@@ -59,13 +81,21 @@ func runDaemon(cmd *cobra.Command, args []string) {
 		cancel()
 	}()
 
-	// 2. Define Configuration
-	config := models.Config{
-		CPUThresholdPercentage:    80.0,
-		MemoryThresholdPercentage: 90.0,
-		TopK:                      5,
-		PollInterval:              2 * time.Second,
+	// 2. Setup ~/.watchtower directory for config and logs
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		log.Fatalf("Failed to get user home directory: %v", err)
 	}
+
+	watchtowerDir := filepath.Join(homeDir, ".watchtower")
+	if err := os.MkdirAll(watchtowerDir, 0755); err != nil {
+		log.Fatalf("Failed to create .watchtower directory: %v", err)
+	}
+
+	configPath := filepath.Join(watchtowerDir, "config.json")
+	logFilePath := filepath.Join(watchtowerDir, "history.jsonl")
+
+	config := loadConfig(configPath)
 
 	// 3. Initialize Notifications
 	alertChannel := make(chan models.AlertData, 100)
@@ -83,7 +113,7 @@ func runDaemon(cmd *cobra.Command, args []string) {
 	}()
 
 	// 5. Initialize and Run Orchestrator
-	orchestrator, err := daemon.NewOrchestrator(config, "watchtower_history.jsonl", alertChannel, apiServer)
+	orchestrator, err := daemon.NewOrchestrator(config, configPath, logFilePath, alertChannel, apiServer)
 	if err != nil {
 		log.Fatalf("Failed to initialize orchestrator: %v", err)
 	}
