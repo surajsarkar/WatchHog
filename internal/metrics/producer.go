@@ -17,16 +17,17 @@ import (
 // If we recreate the structs every tick, CPU usage will always be 0.
 var processCache = make(map[int32]*process.Process)
 
-func StartProducer(context context.Context, interval time.Duration, topK int, snapshotChannel chan<- models.ResourceSnapshot) {
+func StartProducer(ctx context.Context, getConfig func() models.Config, snapshotChannel chan<- models.ResourceSnapshot) {
 	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
 		for {
+			cfg := getConfig()
+			timer := time.NewTimer(cfg.PollInterval)
+			
 			select {
-			case <-context.Done():
+			case <-ctx.Done():
+				timer.Stop()
 				return
-			case <-ticker.C:
+			case <-timer.C:
 				systemSnapshot, err := gatherMetrics()
 				if err != nil {
 					continue
@@ -34,7 +35,7 @@ func StartProducer(context context.Context, interval time.Duration, topK int, sn
 
 				select {
 				case snapshotChannel <- systemSnapshot:
-				case <-context.Done():
+				case <-ctx.Done():
 					return
 				}
 			}
