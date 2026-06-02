@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"watchtower/internal/metrics"
 	"watchtower/internal/models"
@@ -17,6 +18,8 @@ type Orchestrator struct {
 	config       models.Config
 	configPath   string
 	logFile      *os.File
+	logFilePath  string
+	maxLogSize   int64
 	alertChannel chan models.AlertData
 	apiServer    *APIServer
 }
@@ -32,6 +35,8 @@ func NewOrchestrator(config models.Config, configPath string, logFilePath string
 		config:       config,
 		configPath:   configPath,
 		logFile:      file,
+		logFilePath:  logFilePath,
+		maxLogSize:   5 * 1024 * 1024, // 5MB threshold
 		alertChannel: alertChannel,
 		apiServer:    apiServer,
 	}
@@ -117,7 +122,29 @@ func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.Resource
 	}
 
 	jsonData = append(jsonData, '\n')
+	
+	// Perform log rotation if file exceeds threshold (e.g. 5MB)
+	if stat, err := orchestrator.logFile.Stat(); err == nil && stat.Size() >= orchestrator.maxLogSize {
+		orchestrator.rotateLogFile()
+	}
+
 	_, _ = orchestrator.logFile.Write(jsonData)
+}
+
+// rotateLogFile renames the current log file with a timestamp and opens a fresh one
+func (orchestrator *Orchestrator) rotateLogFile() {
+	orchestrator.logFile.Close()
+	
+	timestamp := time.Now().Format("20060102-150405")
+	backupPath := fmt.Sprintf("%s.%s", orchestrator.logFilePath, timestamp)
+	
+	_ = os.Rename(orchestrator.logFilePath, backupPath)
+	
+	// Open fresh file
+	file, err := os.OpenFile(orchestrator.logFilePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err == nil {
+		orchestrator.logFile = file
+	}
 }
 
 // triggerAlert attempts to send an alert down the channel.
