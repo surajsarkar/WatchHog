@@ -66,7 +66,7 @@ type SettingsModel struct {
 
 func NewSettingsModel() SettingsModel {
 	m := SettingsModel{
-		inputs: make([]textinput.Model, 3),
+		inputs: make([]textinput.Model, 4),
 	}
 
 	var t textinput.Model
@@ -85,6 +85,9 @@ func NewSettingsModel() SettingsModel {
 		case 2:
 			t.Prompt = " Top K Processes to Log: "
 			t.Placeholder = "5"
+		case 3:
+			t.Prompt = " Polling Interval (s): "
+			t.Placeholder = "2.0"
 		}
 
 		m.inputs[i] = t
@@ -112,6 +115,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 			m.inputs[0].SetValue(fmt.Sprintf("%.1f", m.config.CPUThresholdPercentage))
 			m.inputs[1].SetValue(fmt.Sprintf("%.1f", m.config.MemoryThresholdPercentage))
 			m.inputs[2].SetValue(fmt.Sprintf("%d", m.config.TopK))
+			m.inputs[3].SetValue(fmt.Sprintf("%.1f", m.config.PollInterval.Seconds()))
 			m.status = "Config loaded from daemon."
 			cmds = append(cmds, m.updateFocus()) // trigger visual focus on first input
 		} else {
@@ -147,10 +151,12 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				cpu, _ := strconv.ParseFloat(m.inputs[0].Value(), 64)
 				mem, _ := strconv.ParseFloat(m.inputs[1].Value(), 64)
 				topK, _ := strconv.Atoi(m.inputs[2].Value())
+				interval, _ := strconv.ParseFloat(m.inputs[3].Value(), 64)
 				
 				m.config.CPUThresholdPercentage = cpu
 				m.config.MemoryThresholdPercentage = mem
 				m.config.TopK = topK
+				m.config.PollInterval = time.Duration(interval * float64(time.Second))
 				
 				m.status = "Saving configuration..."
 				cmds = append(cmds, saveConfig(*m.config))
