@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 
 	"watchtower/internal/metrics"
 	"watchtower/internal/models"
@@ -12,48 +13,71 @@ import (
 
 // Orchestrator coordinates the producers, logger, and notifiers.
 type Orchestrator struct {
+	configMutex  sync.RWMutex
 	config       models.Config
+	configPath   string
 	logFile      *os.File
 	alertChannel chan models.AlertData
 	apiServer    *APIServer
 }
 
 // NewOrchestrator creates a new Orchestrator, opening the historical log file.
-func NewOrchestrator(config models.Config, logFilePath string, alertChannel chan models.AlertData, apiServer *APIServer) (*Orchestrator, error) {
-	// Open the file in append mode. Create it if it doesn't exist.
+func NewOrchestrator(config models.Config, configPath string, logFilePath string, alertChannel chan models.AlertData, apiServer *APIServer) (*Orchestrator, error) {
 	file, err := os.OpenFile(logFilePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open log file: %w", err)
 	}
 
-	return &Orchestrator{
+	o := &Orchestrator{
 		config:       config,
+		configPath:   configPath,
 		logFile:      file,
 		alertChannel: alertChannel,
 		apiServer:    apiServer,
-	}, nil
+	}
+
+	// Link API server back to Orchestrator to allow config updates
+	if apiServer != nil {
+		apiServer.SetOrchestrator(o)
+	}
+
+	return o, nil
+}
+
+// GetConfig returns a thread-safe copy of the current configuration.
+func (orchestrator *Orchestrator) GetConfig() models.Config {
+	orchestrator.configMutex.RLock()
+	defer orchestrator.configMutex.RUnlock()
+	return orchestrator.config
+}
+
+// UpdateConfig updates the running daemon configuration thread-safely and writes to disk.
+func (orchestrator *Orchestrator) UpdateConfig(newConfig models.Config) {
+	orchestrator.configMutex.Lock()
+	defer orchestrator.configMutex.Unlock()
+	orchestrator.config = newConfig
+
+	if orchestrator.configPath != "" {
+		if data, err := json.MarshalIndent(newConfig, "", "  "); err == nil {
+			_ = os.WriteFile(orchestrator.configPath, data, 0644)
+		}
+	}
 }
 
 // Run starts the daemon. It launches the metrics producer and listens for snapshots.
 func (orchestrator *Orchestrator) Run(context context.Context) {
-	// Ensure we close the log file when the orchestrator is stopped.
 	defer orchestrator.logFile.Close()
 
-	// Create a channel to receive snapshots from the producer.
-	// We add a small buffer (10) so the producer doesn't get blocked easily.
 	snapshotChannel := make(chan models.ResourceSnapshot, 10)
 
-	// Start the background goroutine to gather metrics.
-	metrics.StartProducer(context, orchestrator.config.PollInterval, orchestrator.config.TopK, snapshotChannel)
+	cfg := orchestrator.GetConfig()
+	metrics.StartProducer(context, cfg.PollInterval, cfg.TopK, snapshotChannel)
 
-	// The main event loop for the Orchestrator.
 	for {
 		select {
 		case <-context.Done():
-			// The application is shutting down.
 			return
 		case systemSnapshot := <-snapshotChannel:
-			// We received fresh data from the producer.
 			orchestrator.processSnapshot(systemSnapshot)
 		}
 	}
@@ -61,21 +85,20 @@ func (orchestrator *Orchestrator) Run(context context.Context) {
 
 // processSnapshot handles a single snapshot: logging it and checking against thresholds.
 func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.ResourceSnapshot) {
-	// 0. Update the API server so the TUI can fetch the absolute latest live data.
 	if orchestrator.apiServer != nil {
 		orchestrator.apiServer.UpdateLatestSnapshot(systemSnapshot)
 	}
 
-	// 1. Write structured log for our UI "time-travel" debugging feature later.
 	orchestrator.writeToJSONLLog(systemSnapshot)
 
-	// 2. Evaluate thresholds and trigger alerts if necessary.
-	if systemSnapshot.TotalCPUPercentage > orchestrator.config.CPUThresholdPercentage {
+	cfg := orchestrator.GetConfig()
+
+	if systemSnapshot.TotalCPUPercentage > cfg.CPUThresholdPercentage {
 		alertReason := fmt.Sprintf("CPU threshold breached: %.2f%%", systemSnapshot.TotalCPUPercentage)
 		orchestrator.triggerAlert(systemSnapshot, alertReason)
 	}
 
-	if systemSnapshot.TotalMemoryPercentage > orchestrator.config.MemoryThresholdPercentage {
+	if systemSnapshot.TotalMemoryPercentage > cfg.MemoryThresholdPercentage {
 		alertReason := fmt.Sprintf("Memory threshold breached: %.2f%%", systemSnapshot.TotalMemoryPercentage)
 		orchestrator.triggerAlert(systemSnapshot, alertReason)
 	}
@@ -83,22 +106,18 @@ func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.Resource
 
 // writeToJSONLLog serializes the snapshot and appends it to the log file.
 func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.ResourceSnapshot) {
-	// Truncate the processes array to TopK so our log file doesn't explode in size
-	if len(systemSnapshot.Processes) > orchestrator.config.TopK {
-		systemSnapshot.Processes = systemSnapshot.Processes[:orchestrator.config.TopK]
+	cfg := orchestrator.GetConfig()
+	
+	if len(systemSnapshot.Processes) > cfg.TopK {
+		systemSnapshot.Processes = systemSnapshot.Processes[:cfg.TopK]
 	}
 
-	// Convert the snapshot struct to a JSON byte array.
 	jsonData, err := json.Marshal(systemSnapshot)
 	if err != nil {
-		// In a real production scenario, we should log this serialization error.
 		return 
 	}
 
-	// Append a newline character to make it valid JSON Lines (JSONL) format.
 	jsonData = append(jsonData, '\n')
-	
-	// Write the bytes to the open file.
 	_, _ = orchestrator.logFile.Write(jsonData)
 }
 
@@ -109,13 +128,8 @@ func (orchestrator *Orchestrator) triggerAlert(systemSnapshot models.ResourceSna
 		Reason:   reason,
 	}
 
-	// We use a non-blocking send to the alert channel.
-	// If the notification engine is too slow or backed up, we drop the alert 
-	// rather than freezing the entire daemon loop.
 	select {
 	case orchestrator.alertChannel <- alert:
-		// Alert was successfully pushed to the queue.
 	default:
-		// Alert channel is full, so we drop the alert to keep monitoring fast.
 	}
 }
