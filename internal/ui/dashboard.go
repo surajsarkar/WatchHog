@@ -338,12 +338,15 @@ func (m DashboardModel) View() string {
 		
 		// Truncate process name if it's too long for the box
 		name := p.Name
-		maxNameLen := halfWidth - 20
-		if len(name) > maxNameLen && maxNameLen > 0 {
+		maxNameLen := halfWidth - 32
+		if maxNameLen < 5 {
+			maxNameLen = 5
+		}
+		if len(name) > maxNameLen {
 			name = name[:maxNameLen-3] + "..."
 		}
 		
-		topHogs += fmt.Sprintf(" %d. %s [%.1f%% CPU]\n", i+1, name, p.CPUPercentage)
+		topHogs += fmt.Sprintf(" %d. %s [%.1f%% C | %.1f%% M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
 	hogBox := boxStyle.Width(halfWidth).Height(7).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
 
