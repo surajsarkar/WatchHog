@@ -47,7 +47,7 @@ func main() {
 }
 
 func loadConfig(path string) models.Config {
-	defaultConfig := models.Config{
+	cfg := models.Config{
 		CPUThresholdPercentage:    80.0,
 		MemoryThresholdPercentage: 90.0,
 		TopK:                      5,
@@ -56,13 +56,29 @@ func loadConfig(path string) models.Config {
 
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return defaultConfig
+		return cfg
 	}
 
-	var cfg models.Config
+	// Unmarshal merges into the existing struct, so default values are preserved 
+	// for any fields missing from the JSON file.
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return defaultConfig
+		return cfg
 	}
+
+	// Double check that no critical values were manually set to 0 in the JSON
+	if cfg.PollInterval <= 0 {
+		cfg.PollInterval = 2 * time.Second
+	}
+	if cfg.TopK <= 0 {
+		cfg.TopK = 5
+	}
+	if cfg.CPUThresholdPercentage <= 0 {
+		cfg.CPUThresholdPercentage = 80.0
+	}
+	if cfg.MemoryThresholdPercentage <= 0 {
+		cfg.MemoryThresholdPercentage = 90.0
+	}
+
 	return cfg
 }
 
