@@ -70,10 +70,6 @@ func (api *APIServer) handleConfig(writer http.ResponseWriter, request *http.Req
 			return
 		}
 
-		// Preserve PollInterval as it requires a daemon restart to apply
-		oldConfig := o.GetConfig()
-		newConfig.PollInterval = oldConfig.PollInterval
-
 		o.UpdateConfig(newConfig)
 		writer.WriteHeader(http.StatusOK)
 		return

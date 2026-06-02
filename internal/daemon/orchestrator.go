@@ -70,8 +70,7 @@ func (orchestrator *Orchestrator) Run(context context.Context) {
 
 	snapshotChannel := make(chan models.ResourceSnapshot, 10)
 
-	cfg := orchestrator.GetConfig()
-	metrics.StartProducer(context, cfg.PollInterval, cfg.TopK, snapshotChannel)
+	metrics.StartProducer(context, orchestrator.GetConfig, snapshotChannel)
 
 	for {
 		select {
