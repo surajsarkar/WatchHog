@@ -60,24 +60,25 @@ Watchtower is designed as a strict Client-Server model, compiled into a single b
   |  (CPU/Mem Goroutines)   |                     |                             |
   +-------------------------+                     |  +-----------------------+  |
                |                                  |  |   Live Dashboard      |  |
-               | chan ResourceSnapshot            |  +-----------------------+  |
-               v                                  |              ^              |
-  +-------------------------+                     |              | (HTTP GET)   |
-  |     ORCHESTRATOR        |                     |              v              |
-  |  (Threshold Evaluation) |                     |  +-----------------------+  |
-  +-------------------------+                     |  |   Replayer Tab        |  |
-    |          |          |                       |  +-----------------------+  |
-    |          |          |                       |              ^              |
-    |          |          v                       +--------------|--------------+
-    |          |   +-------------------+                         |
-    |          |   |    API SERVER     | <=======================+
-    |          |   | (127.0.0.1:9099)  | 
-    |          |   +-------------------+
-    |          v
-    |   +-------------------+
-    |   | JSONL APPEND LOG  | <==================================+ (File Read)
-    |   | (watchtower.jsonl)|
-    |   +-------------------+
+               | chan ResourceSnapshot            |  |    (Search/Filter)    |  |
+               v                                  |  +-----------------------+  |
+  +-------------------------+                     |              ^              |
+  |     ORCHESTRATOR        |                     |              | (HTTP GET)   |
+  |  (Threshold Evaluation) |                     |              v              |
+  +-------------------------+                     |  +-----------------------+  |
+    |          |          |                       |  |   Settings Tab        |  |
+    |          |          |                       |  | (Hot-Swap Thresholds) |  |
+    |          |          v                       |  +-----------------------+  |
+    |          |   +-------------------+          |              ^              |
+    |          |   |    API SERVER     | <=======================+ (HTTP POST)  |
+    |          |   | (127.0.0.1:9099)  |          |                             |
+    |          |   +-------------------+          |  +-----------------------+  |
+    |          v                                  |  |   Replayer Tab        |  |
+    |   +-----------------------+                 |  +-----------------------+  |
+    |   |     LOG ROTATOR       |                 |              ^              |
+    |   | (~/.watchtower/       |                 +--------------|--------------+
+    |   |   history.jsonl)      | <==============================+ (File Read)
+    |   +-----------------------+
     v
   +-------------------------+
   |    NOTIFIER ENGINE      |
@@ -92,9 +93,12 @@ Watchtower is designed as a strict Client-Server model, compiled into a single b
 
 - **Decoupled Daemon**: Runs headlessly in the background. If the UI crashes, monitoring never stops.
 - **Concurrent Polling**: Uses isolated goroutines to read OS metrics via `gopsutil` without blocking the main event loop.
+- **Live Search & Filter**: The TUI includes a Vim-friendly search bar to instantly isolate target processes and workers.
+- **Dynamic Hot-Swapping**: Update thresholds and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
+- **Persistent State**: Configurations and logs are cleanly stored in `~/.watchtower/`.
+- **Log Rotation**: Historical JSONL logs are automatically capped at 5MB and rotated with timestamps to prevent disk exhaustion.
 - **Time-Travel Debugging**: Writes a continuous `JSONL` state file. You can replay these logs in the TUI to scrub backward in time and locate resource spikes.
 - **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email, PagerDuty).
-- **Local IPC**: Exposes a lightweight HTTP server on `127.0.0.1` so the UI can fetch state without directly reading daemon memory.
 
 ## Usage
 
