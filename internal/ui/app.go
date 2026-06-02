@@ -18,12 +18,14 @@ const (
 type MainModel struct {
 	currentView activeView
 	dashboard   DashboardModel
+	settings    SettingsModel
 }
 
 func NewMainModel() MainModel {
 	return MainModel{
 		currentView: viewLiveDashboard,
 		dashboard:   NewDashboardModel(),
+		settings:    NewSettingsModel(),
 	}
 }
 
@@ -36,13 +38,27 @@ func tickCommand() tea.Cmd {
 }
 
 func (model MainModel) Init() tea.Cmd {
-	return tea.Batch(fetchLiveMetrics, tickCommand())
+	return tea.Batch(fetchLiveMetrics, tickCommand(), model.settings.Init())
 }
 
 func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 
 	switch message := message.(type) {
+	case tea.WindowSizeMsg:
+		model.dashboard, _ = model.dashboard.Update(message)
+		model.settings, _ = model.settings.Update(message)
+
+	case metricsReceivedMsg:
+		newDash, cmd := model.dashboard.Update(message)
+		model.dashboard = newDash
+		return model, cmd
+
+	case configReceivedMsg, configSavedMsg:
+		newSet, cmd := model.settings.Update(message)
+		model.settings = newSet
+		return model, cmd
+
 	case tea.KeyMsg:
 		// We only intercept Tab and Q globally if the dashboard isn't doing something critical
 		// like typing in the search bar or viewing a popup.
@@ -67,10 +83,14 @@ func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, tea.Batch(fetchLiveMetrics, tickCommand()))
 	}
 
-	// Route all messages down to the active sub-model
+	// Route interactive messages (keys, blinks, clicks) down to the active sub-model
 	if model.currentView == viewLiveDashboard {
 		newDash, cmd := model.dashboard.Update(message)
 		model.dashboard = newDash
+		cmds = append(cmds, cmd)
+	} else if model.currentView == viewSettings {
+		newSet, cmd := model.settings.Update(message)
+		model.settings = newSet
 		cmds = append(cmds, cmd)
 	}
 
@@ -93,7 +113,7 @@ func (model MainModel) View() string {
 	case viewReplayer:
 		content = "\n [TIME-TRAVEL REPLAYER]\n Scrubber for historical JSONL logs goes here..."
 	case viewSettings:
-		content = "\n" + renderSettings()
+		content = model.settings.View()
 	}
 
 	return header + content
