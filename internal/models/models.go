@@ -37,8 +37,18 @@ type Notifier interface {
 
 // Config holds the daemon configuration.
 type Config struct {
-	MemoryThresholdPercentage float64
-	CPUThresholdPercentage    float64
-	TopK                      int
-	PollInterval              time.Duration
+	MemoryThresholdPercentage float64       `json:"memory_threshold_percentage"`
+	CPUThresholdPercentage    float64       `json:"cpu_threshold_percentage"`
+	TopK                      int           `json:"top_k"`
+	PollInterval              time.Duration `json:"poll_interval"`
+	Alerting                  AlertConfig   `json:"alerting"`
+}
+
+type AlertConfig struct {
+	Slack SlackConfig `json:"slack"`
+}
+
+type SlackConfig struct {
+	Enabled    bool   `json:"enabled"`
+	WebhookURL string `json:"webhook_url"`
 }
