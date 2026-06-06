@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"watchtower/internal/models"
@@ -82,6 +83,10 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 		cpuUsagePercentage, _ := cachedProc.Percent(0) 
 		memoryInformation, _ := cachedProc.MemoryInfo()
 		ppid, _ := cachedProc.Ppid()
+		exe, _ := cachedProc.Exe()
+		cmdline, _ := cachedProc.Cmdline()
+		status, _ := cachedProc.Status()
+		numThreads, _ := cachedProc.NumThreads()
 
 		var memoryUsedInBytes uint64
 		if memoryInformation != nil {
@@ -99,6 +104,10 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 				PID:           cachedProc.Pid,
 				PPID:          ppid,
 				Name:          processName,
+				Exe:           exe,
+				Cmdline:       cmdline,
+				Status:        strings.Join(status, ","),
+				NumThreads:    numThreads,
 				CPUPercentage: cpuUsagePercentage,
 				MemPercentage: memPercentage,
 				MemBytes:      memoryUsedInBytes,
