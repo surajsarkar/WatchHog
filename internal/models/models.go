@@ -8,6 +8,10 @@ type ProcessStats struct {
 	PID           int32   `json:"pid"`
 	PPID          int32   `json:"ppid"`
 	Name          string  `json:"name"`
+	Exe           string  `json:"exe"`
+	Cmdline       string  `json:"cmdline"`
+	Status        string  `json:"status"`
+	NumThreads    int32   `json:"num_threads"`
 	CPUPercentage float64 `json:"cpu_percentage"`
 	MemPercentage float64 `json:"mem_percentage"`
 	MemBytes      uint64  `json:"mem_bytes"`
