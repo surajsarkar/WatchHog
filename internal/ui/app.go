@@ -11,7 +11,6 @@ type activeView int
 
 const (
 	viewLiveDashboard activeView = iota
-	viewReplayer
 	viewSettings
 )
 
@@ -74,7 +73,7 @@ func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 					return model, tea.Quit
 				}
 			case "tab":
-				model.currentView = (model.currentView + 1) % 3
+				model.currentView = (model.currentView + 1) % 2
 				return model, nil
 			}
 		}
@@ -110,8 +109,6 @@ func (model MainModel) View() string {
 	switch model.currentView {
 	case viewLiveDashboard:
 		content = model.dashboard.View()
-	case viewReplayer:
-		content = "\n (Replayer is now integrated into the Live Dashboard! Press 'p' to time-travel.)"
 	case viewSettings:
 		content = model.settings.View()
 	}
