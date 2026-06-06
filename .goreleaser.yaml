@@ -27,7 +27,7 @@ checksum:
 nfpms:
   - vendor: "surajsarkar"
     homepage: "https://github.com/surajsarkar/watchtower"
-    maintainer: "Suraj Sarkar <surajsarkar@example.com>"
+    maintainer: "Suraj Sarkar <connect@browniestudio.io>"
     description: "A low-overhead, highly concurrent system monitor and alerting daemon."
     license: "MIT"
     formats:
