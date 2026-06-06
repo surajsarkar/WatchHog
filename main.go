@@ -64,6 +64,7 @@ func loadConfig(path string) models.Config {
 		DisksToMonitor:            []string{"/"},
 		TopK:                      5,
 		PollInterval:              2 * time.Second,
+		LogRetentionDays:          7,
 		Alerting: models.AlertConfig{
 			Cooldown: 2 * time.Hour,
 		},
@@ -101,6 +102,9 @@ func loadConfig(path string) models.Config {
 	}
 	if cfg.Alerting.Cooldown <= 0 {
 		cfg.Alerting.Cooldown = 2 * time.Hour
+	}
+	if cfg.LogRetentionDays <= 0 {
+		cfg.LogRetentionDays = 7
 	}
 
 	return cfg

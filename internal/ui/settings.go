@@ -68,7 +68,7 @@ type SettingsModel struct {
 
 func NewSettingsModel() SettingsModel {
 	m := SettingsModel{
-		inputs: make([]textinput.Model, 14),
+		inputs: make([]textinput.Model, 15),
 	}
 
 	var t textinput.Model
@@ -85,14 +85,15 @@ func NewSettingsModel() SettingsModel {
 		case 3: t.Prompt = " POLLING INTERVAL (S): "; t.Placeholder = "2.0"
 		case 4: t.Prompt = " DISK THRESHOLD %: "; t.Placeholder = "90.0"
 		case 5: t.Prompt = " DISKS TO MONITOR (CSV): "; t.Placeholder = "/,/mnt/data"
-		case 6: t.Prompt = " ALERT COOLDOWN (MINS): "; t.Placeholder = "120"
-		case 7: t.Prompt = " WEBHOOK URL: "; t.Placeholder = "https://hooks.slack.com/..."
-		case 8: t.Prompt = " SMTP SERVER: "; t.Placeholder = "127.0.0.1"
-		case 9: t.Prompt = " SMTP PORT: "; t.Placeholder = "1025"
-		case 10: t.Prompt = " SMTP USERNAME: "; t.Placeholder = "user"
-		case 11: t.Prompt = " SMTP PASSWORD: "; t.Placeholder = "pass"; t.EchoMode = textinput.EchoPassword; t.EchoCharacter = '*'
-		case 12: t.Prompt = " FROM ADDRESS: "; t.Placeholder = "watchtower@localhost"
-		case 13: t.Prompt = " TO ADDRESSES (CSV): "; t.Placeholder = "dev@company.com"
+		case 6: t.Prompt = " LOG RETENTION (DAYS): "; t.Placeholder = "7"
+		case 7: t.Prompt = " ALERT COOLDOWN (MINS): "; t.Placeholder = "120"
+		case 8: t.Prompt = " WEBHOOK URL: "; t.Placeholder = "https://hooks.slack.com/..."
+		case 9: t.Prompt = " SMTP SERVER: "; t.Placeholder = "127.0.0.1"
+		case 10: t.Prompt = " SMTP PORT: "; t.Placeholder = "1025"
+		case 11: t.Prompt = " SMTP USERNAME: "; t.Placeholder = "user"
+		case 12: t.Prompt = " SMTP PASSWORD: "; t.Placeholder = "pass"; t.EchoMode = textinput.EchoPassword; t.EchoCharacter = '*'
+		case 13: t.Prompt = " FROM ADDRESS: "; t.Placeholder = "watchtower@localhost"
+		case 14: t.Prompt = " TO ADDRESSES (CSV): "; t.Placeholder = "dev@company.com"
 		}
 
 		m.inputs[i] = t
@@ -123,18 +124,19 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 			m.inputs[3].SetValue(fmt.Sprintf("%.1f", m.config.PollInterval.Seconds()))
 			m.inputs[4].SetValue(fmt.Sprintf("%.1f", m.config.DiskThresholdPercentage))
 			m.inputs[5].SetValue(strings.Join(m.config.DisksToMonitor, ","))
-			m.inputs[6].SetValue(fmt.Sprintf("%.0f", m.config.Alerting.Cooldown.Minutes()))
+			m.inputs[6].SetValue(fmt.Sprintf("%d", m.config.LogRetentionDays))
+			m.inputs[7].SetValue(fmt.Sprintf("%.0f", m.config.Alerting.Cooldown.Minutes()))
 			
 			m.slackEnabled = m.config.Alerting.Slack.Enabled
-			m.inputs[7].SetValue(m.config.Alerting.Slack.WebhookURL)
+			m.inputs[8].SetValue(m.config.Alerting.Slack.WebhookURL)
 			
 			m.emailEnabled = m.config.Alerting.Email.Enabled
-			m.inputs[8].SetValue(m.config.Alerting.Email.SMTPServer)
-			m.inputs[9].SetValue(fmt.Sprintf("%d", m.config.Alerting.Email.SMTPPort))
-			m.inputs[10].SetValue(m.config.Alerting.Email.Username)
-			m.inputs[11].SetValue(m.config.Alerting.Email.Password)
-			m.inputs[12].SetValue(m.config.Alerting.Email.FromAddr)
-			m.inputs[13].SetValue(strings.Join(m.config.Alerting.Email.ToAddrs, ","))
+			m.inputs[9].SetValue(m.config.Alerting.Email.SMTPServer)
+			m.inputs[10].SetValue(fmt.Sprintf("%d", m.config.Alerting.Email.SMTPPort))
+			m.inputs[11].SetValue(m.config.Alerting.Email.Username)
+			m.inputs[12].SetValue(m.config.Alerting.Email.Password)
+			m.inputs[13].SetValue(m.config.Alerting.Email.FromAddr)
+			m.inputs[14].SetValue(strings.Join(m.config.Alerting.Email.ToAddrs, ","))
 
 			m.status = "Config loaded from daemon."
 			cmds = append(cmds, m.updateFocus())
@@ -156,19 +158,19 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = 15 // 16 total focusable items (0 to 15)
+				m.focusIndex = 16 // 17 total focusable items (0 to 16)
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > 15 {
+			if m.focusIndex > 16 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
 		case " ":
-			if m.focusIndex == 7 {
+			if m.focusIndex == 8 {
 				m.slackEnabled = !m.slackEnabled
-			} else if m.focusIndex == 9 {
+			} else if m.focusIndex == 10 {
 				m.emailEnabled = !m.emailEnabled
 			}
 		case "enter":
@@ -179,15 +181,16 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				interval, _ := strconv.ParseFloat(m.inputs[3].Value(), 64)
 				disk, _ := strconv.ParseFloat(m.inputs[4].Value(), 64)
 				disksCsv := m.inputs[5].Value()
-				cooldownMins, _ := strconv.ParseFloat(m.inputs[6].Value(), 64)
+				retentionDays, _ := strconv.Atoi(m.inputs[6].Value())
+				cooldownMins, _ := strconv.ParseFloat(m.inputs[7].Value(), 64)
 				
-				slackUrl := m.inputs[7].Value()
-				smtpServer := m.inputs[8].Value()
-				smtpPort, _ := strconv.Atoi(m.inputs[9].Value())
-				smtpUser := m.inputs[10].Value()
-				smtpPass := m.inputs[11].Value()
-				fromAddr := m.inputs[12].Value()
-				toAddrsStr := m.inputs[13].Value()
+				slackUrl := m.inputs[8].Value()
+				smtpServer := m.inputs[9].Value()
+				smtpPort, _ := strconv.Atoi(m.inputs[10].Value())
+				smtpUser := m.inputs[11].Value()
+				smtpPass := m.inputs[12].Value()
+				fromAddr := m.inputs[13].Value()
+				toAddrsStr := m.inputs[14].Value()
 
 				var toAddrs []string
 				if toAddrsStr != "" {
@@ -220,6 +223,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.DisksToMonitor = disksToMonitor
 				m.config.TopK = topK
 				m.config.PollInterval = time.Duration(interval * float64(time.Second))
+				m.config.LogRetentionDays = retentionDays
 				
 				m.config.Alerting.Cooldown = time.Duration(cooldownMins * float64(time.Minute))
 				m.config.Alerting.Slack.WebhookURL = slackUrl
@@ -253,11 +257,11 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
 	
-	// Map focusIndex (0-15) to textinput index (0-13)
+	// Map focusIndex (0-16) to textinput index (0-14)
 	inputFocusMap := map[int]int{
-		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6,
-		8: 7, // index 7 is Slack Toggle
-		10: 8, 11: 9, 12: 10, 13: 11, 14: 12, 15: 13, // index 9 is Email Toggle
+		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7,
+		9: 8, // index 8 is Slack Toggle
+		11: 9, 12: 10, 13: 11, 14: 12, 15: 13, 16: 14, // index 10 is Email Toggle
 	}
 
 	for i := 0; i < len(m.inputs); i++ {
@@ -321,23 +325,23 @@ func (m SettingsModel) View() string {
     
 	b.WriteString(sectionStyle.Render("APP"))
 	b.WriteString("\n")
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 7; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
 
 	b.WriteString(sectionStyle.Render("ALERTS"))
 	b.WriteString("\n")
-	b.WriteString(m.inputs[6].View() + "\n")
+	b.WriteString(m.inputs[7].View() + "\n")
 	
 	b.WriteString(subSectionStyle.Render("SLACK"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 7) + "\n")
-	b.WriteString(m.inputs[7].View() + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 8) + "\n")
+	b.WriteString(m.inputs[8].View() + "\n")
 
 	b.WriteString(subSectionStyle.Render("EMAIL"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 9) + "\n")
-	for i := 8; i < 14; i++ {
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 10) + "\n")
+	for i := 9; i < 15; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
 

@@ -60,6 +60,7 @@ type Config struct {
 	DisksToMonitor            []string      `json:"disks_to_monitor"`
 	TopK                      int           `json:"top_k"`
 	PollInterval              time.Duration `json:"poll_interval"`
+	LogRetentionDays          int           `json:"log_retention_days"`
 	Alerting                  AlertConfig   `json:"alerting"`
 }
 

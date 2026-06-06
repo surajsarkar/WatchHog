@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -153,6 +154,30 @@ func (orchestrator *Orchestrator) rotateLogFile() {
 	file, err := os.OpenFile(orchestrator.logFilePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err == nil {
 		orchestrator.logFile = file
+	}
+
+	orchestrator.cleanupOldLogs()
+}
+
+func (orchestrator *Orchestrator) cleanupOldLogs() {
+	cfg := orchestrator.GetConfig()
+	if cfg.LogRetentionDays <= 0 {
+		return
+	}
+
+	pattern := orchestrator.logFilePath + ".*"
+	matches, err := filepath.Glob(pattern)
+	if err != nil {
+		return
+	}
+
+	cutoff := time.Now().Add(-time.Duration(cfg.LogRetentionDays) * 24 * time.Hour)
+
+	for _, match := range matches {
+		info, err := os.Stat(match)
+		if err == nil && info.ModTime().Before(cutoff) {
+			_ = os.Remove(match)
+		}
 	}
 }
 
