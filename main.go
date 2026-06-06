@@ -32,11 +32,21 @@ func main() {
 		Run:   runDaemon,
 	}
 
+	var replayFile string
+
 	var uiCmd = &cobra.Command{
 		Use:   "ui",
 		Short: "Start the Bubble Tea TUI dashboard",
-		Run:   runUI,
+		Run: func(cmd *cobra.Command, args []string) {
+			p := tea.NewProgram(ui.NewMainModel(replayFile), tea.WithAltScreen())
+			if _, err := p.Run(); err != nil {
+				fmt.Printf("Error starting UI: %v\n", err)
+				os.Exit(1)
+			}
+		},
 	}
+
+	uiCmd.Flags().StringVarP(&replayFile, "replay", "r", "", "Path to history.jsonl file to replay offline")
 
 	rootCmd.AddCommand(daemonCmd, uiCmd)
 
@@ -141,11 +151,4 @@ func runDaemon(cmd *cobra.Command, args []string) {
 	orchestrator.Run(ctx)
 }
 
-func runUI(cmd *cobra.Command, args []string) {
-	// Initialize the Bubble Tea program with the Alternate Screen buffer (fullscreen mode).
-	p := tea.NewProgram(ui.NewMainModel(), tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
-		fmt.Printf("Error starting UI: %v\n", err)
-		os.Exit(1)
-	}
-}
+
