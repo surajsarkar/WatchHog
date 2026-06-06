@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -324,19 +325,90 @@ func (m *DashboardModel) updateTable() {
 
 	oldCursor := m.table.Cursor()
 	filter := strings.ToLower(m.searchInput.Value())
-	var rows []table.Row
 
-	for _, p := range snapshot.Processes {
+	// 1. Filter processes and build map
+	processMap := make(map[int32]*models.ProcessStats)
+	for i := range snapshot.Processes {
+		p := &snapshot.Processes[i]
 		if filter != "" && !strings.Contains(strings.ToLower(p.Name), filter) {
 			continue
 		}
+		processMap[p.PID] = p
+	}
+
+	// 2. Build adjacency list (children) and identify roots
+	children := make(map[int32][]int32)
+	var roots []int32
+
+	for pid, p := range processMap {
+		// A process is a child if its PPID exists in the filtered map AND is not itself
+		if _, exists := processMap[p.PPID]; exists && p.PPID != pid {
+			children[p.PPID] = append(children[p.PPID], pid)
+		} else {
+			roots = append(roots, pid)
+		}
+	}
+
+	// 3. Sort roots by CPU (highlighting hogs), but sort children by Memory/PID to prevent visual flickering
+	sort.Slice(roots, func(i, j int) bool {
+		if processMap[roots[i]].CPUPercentage == processMap[roots[j]].CPUPercentage {
+			return processMap[roots[i]].MemBytes > processMap[roots[j]].MemBytes
+		}
+		return processMap[roots[i]].CPUPercentage > processMap[roots[j]].CPUPercentage
+	})
+
+	for _, childPids := range children {
+		sort.Slice(childPids, func(i, j int) bool {
+			// Memory is much more stable than CPU between ticks
+			if processMap[childPids[i]].MemBytes == processMap[childPids[j]].MemBytes {
+				return childPids[i] < childPids[j] // Fallback to PID for absolute stability
+			}
+			return processMap[childPids[i]].MemBytes > processMap[childPids[j]].MemBytes
+		})
+	}
+
+	// 4. Traverse tree and build table rows
+	var rows []table.Row
+	var traverse func(pid int32, depth int, isLast bool, prefix string)
+	
+	traverse = func(pid int32, depth int, isLast bool, prefix string) {
+		p := processMap[pid]
+		
+		treeChar := ""
+		if depth > 0 {
+			if isLast {
+				treeChar = "└── "
+			} else {
+				treeChar = "├── "
+			}
+		}
+
+		name := prefix + treeChar + p.Name
+
 		rows = append(rows, table.Row{
 			fmt.Sprintf("%d", p.PID),
-			p.Name,
+			name,
 			fmt.Sprintf("%.1f", p.CPUPercentage),
 			fmt.Sprintf("%.1f", p.MemPercentage),
 			fmt.Sprintf("%d", p.MemBytes/1024/1024),
 		})
+
+		childPids := children[pid]
+		for i, childPID := range childPids {
+			newPrefix := prefix
+			if depth > 0 {
+				if isLast {
+					newPrefix += "    "
+				} else {
+					newPrefix += "│   "
+				}
+			}
+			traverse(childPID, depth+1, i == len(childPids)-1, newPrefix)
+		}
+	}
+
+	for _, rootPID := range roots {
+		traverse(rootPID, 0, false, "")
 	}
 
 	m.table.SetRows(rows)

@@ -6,6 +6,7 @@ import "time"
 // We use JSON tags here so we can easily serialize this into our JSONL log later.
 type ProcessStats struct {
 	PID           int32   `json:"pid"`
+	PPID          int32   `json:"ppid"`
 	Name          string  `json:"name"`
 	CPUPercentage float64 `json:"cpu_percentage"`
 	MemPercentage float64 `json:"mem_percentage"`

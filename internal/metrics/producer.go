@@ -81,6 +81,7 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 		// Passing 0 uses the delta since the last time we called Percent on this specific cachedProc
 		cpuUsagePercentage, _ := cachedProc.Percent(0) 
 		memoryInformation, _ := cachedProc.MemoryInfo()
+		ppid, _ := cachedProc.Ppid()
 
 		var memoryUsedInBytes uint64
 		if memoryInformation != nil {
@@ -96,6 +97,7 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 		if cpuUsagePercentage > 0.1 || memPercentage > 0.1 {
 			processStatisticsList = append(processStatisticsList, models.ProcessStats{
 				PID:           cachedProc.Pid,
+				PPID:          ppid,
 				Name:          processName,
 				CPUPercentage: cpuUsagePercentage,
 				MemPercentage: memPercentage,
