@@ -21,10 +21,10 @@ type MainModel struct {
 	settings    SettingsModel
 }
 
-func NewMainModel() MainModel {
+func NewMainModel(replayFile string) MainModel {
 	return MainModel{
 		currentView: viewLiveDashboard,
-		dashboard:   NewDashboardModel(),
+		dashboard:   NewDashboardModel(replayFile),
 		settings:    NewSettingsModel(),
 	}
 }
@@ -111,7 +111,7 @@ func (model MainModel) View() string {
 	case viewLiveDashboard:
 		content = model.dashboard.View()
 	case viewReplayer:
-		content = "\n [TIME-TRAVEL REPLAYER]\n Scrubber for historical JSONL logs goes here..."
+		content = "\n (Replayer is now integrated into the Live Dashboard! Press 'p' to time-travel.)"
 	case viewSettings:
 		content = model.settings.View()
 	}

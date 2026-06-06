@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +63,10 @@ func fetchLiveMetrics() tea.Msg {
 type DashboardModel struct {
 	table           table.Model
 	searchInput     textinput.Model
-	latestSnapshot  *models.ResourceSnapshot
+	history         []models.ResourceSnapshot
+	scrubIndex      int
+	isPaused        bool
+	isReplayMode    bool
 	fetchError      error
 	showPopup       bool
 	selectedProcess models.ProcessStats
@@ -69,7 +74,32 @@ type DashboardModel struct {
 	height          int
 }
 
-func NewDashboardModel() DashboardModel {
+func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+
+	lines := strings.Split(string(data), "\n")
+	var history []models.ResourceSnapshot
+
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var snap models.ResourceSnapshot
+		if err := json.Unmarshal([]byte(line), &snap); err == nil {
+			history = append(history, snap)
+		}
+	}
+
+	if n > 0 && len(history) > n {
+		history = history[len(history)-n:]
+	}
+	return history
+}
+
+func NewDashboardModel(replayFile string) DashboardModel {
 	columns := []table.Column{
 		{Title: "PID", Width: 8},
 		{Title: "NAME", Width: 30},
@@ -82,7 +112,7 @@ func NewDashboardModel() DashboardModel {
 		table.WithColumns(columns),
 		table.WithRows([]table.Row{}),
 		table.WithFocused(true),
-		table.WithHeight(15), // Fallback height
+		table.WithHeight(15),
 	)
 	s := table.DefaultStyles()
 	s.Header = s.Header.BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true).Bold(true)
@@ -94,12 +124,34 @@ func NewDashboardModel() DashboardModel {
 	ti.CharLimit = 50
 	ti.Width = 40
 
-	return DashboardModel{
+	m := DashboardModel{
 		table:       t,
 		searchInput: ti,
-		width:       100, // Fallback width
-		height:      40,  // Fallback height
+		width:       100,
+		height:      40,
 	}
+
+	if replayFile != "" {
+		m.isReplayMode = true
+		m.isPaused = true
+		m.history = parseJSONLLastN(replayFile, 0)
+		if len(m.history) > 0 {
+			m.scrubIndex = len(m.history) - 1
+			m.updateTable()
+		} else {
+			m.fetchError = fmt.Errorf("no valid snapshots found in %s", replayFile)
+		}
+	} else {
+		homeDir, _ := os.UserHomeDir()
+		historyPath := filepath.Join(homeDir, ".watchtower", "history.jsonl")
+		m.history = parseJSONLLastN(historyPath, 500)
+		if len(m.history) > 0 {
+			m.scrubIndex = len(m.history) - 1
+			m.updateTable()
+		}
+	}
+
+	return m
 }
 
 func (m DashboardModel) Init() tea.Cmd {
@@ -143,15 +195,51 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		m.table.SetColumns(cols)
 
 	case metricsReceivedMsg:
+		if m.isReplayMode {
+			return m, nil // Discard live metrics if we are in offline replay mode
+		}
 		if msg.err != nil {
 			m.fetchError = msg.err
 		} else {
 			m.fetchError = nil
-			m.latestSnapshot = &msg.snapshot
-			m.updateTable()
+			m.history = append(m.history, msg.snapshot)
+			if len(m.history) > 500 {
+				m.history = m.history[1:] // Maintain a bounded live buffer
+			}
+			if !m.isPaused {
+				m.scrubIndex = len(m.history) - 1
+				m.updateTable()
+			}
 		}
 
 	case tea.KeyMsg:
+		// Time Travel / Scrubbing Controls
+		if !m.searchInput.Focused() && !m.showPopup {
+			switch msg.String() {
+			case "p":
+				if !m.isReplayMode {
+					m.isPaused = !m.isPaused
+					if !m.isPaused && len(m.history) > 0 {
+						m.scrubIndex = len(m.history) - 1 // Snap back to present
+					}
+					m.updateTable()
+				}
+				return m, nil
+			case "left":
+				if m.isPaused && m.scrubIndex > 0 {
+					m.scrubIndex--
+					m.updateTable()
+					return m, nil
+				}
+			case "right":
+				if m.isPaused && m.scrubIndex < len(m.history)-1 {
+					m.scrubIndex++
+					m.updateTable()
+					return m, nil
+				}
+			}
+		}
+
 		// If the popup is open, intercept everything to close it
 		if m.showPopup {
 			if msg.String() == "esc" || msg.String() == "enter" || msg.String() == "q" {
@@ -192,9 +280,10 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			// Enter key on a selected row opens the detail popup
 			if msg.String() == "enter" {
 				row := m.table.SelectedRow()
-				if row != nil && m.latestSnapshot != nil {
+				if row != nil && len(m.history) > 0 && m.scrubIndex < len(m.history) {
 					pid, _ := strconv.Atoi(row[0])
-					for _, p := range m.latestSnapshot.Processes {
+					snapshot := m.history[m.scrubIndex]
+					for _, p := range snapshot.Processes {
 						if p.PID == int32(pid) {
 							m.selectedProcess = p
 							m.showPopup = true
@@ -227,15 +316,17 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 }
 
 func (m *DashboardModel) updateTable() {
-	if m.latestSnapshot == nil {
+	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
 		return
 	}
+
+	snapshot := m.history[m.scrubIndex]
 
 	oldCursor := m.table.Cursor()
 	filter := strings.ToLower(m.searchInput.Value())
 	var rows []table.Row
 
-	for _, p := range m.latestSnapshot.Processes {
+	for _, p := range snapshot.Processes {
 		if filter != "" && !strings.Contains(strings.ToLower(p.Name), filter) {
 			continue
 		}
@@ -277,11 +368,13 @@ func drawProgressBar(percent float64, width int, color string) string {
 
 func (m DashboardModel) View() string {
 	if m.fetchError != nil {
-		return fmt.Sprintf("\n [!] Error connecting to Daemon API: %v\n (Are you sure the daemon is running?)", m.fetchError)
+		return fmt.Sprintf("\n [!] Error connecting to API: %v\n (Are you sure the daemon is running?)", m.fetchError)
 	}
-	if m.latestSnapshot == nil {
+	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
 		return "\n [~] Waiting for metrics..."
 	}
+
+	snapshot := m.history[m.scrubIndex]
 
 	// Popup rendering overlay
 	if m.showPopup {
@@ -300,14 +393,27 @@ func (m DashboardModel) View() string {
 		contentWidth = 60
 	}
 
+	var timeStr string
+	currentBoxStyle := boxStyle
+	if m.isReplayMode {
+		timeStr = titleStyle.Render(fmt.Sprintf("[ OFFLINE REPLAY | %s ]", snapshot.Timestamp.Format("15:04:05")))
+		currentBoxStyle = currentBoxStyle.BorderForeground(lipgloss.Color("205")) // Pink border for replay
+	} else if m.isPaused {
+		timeStr = titleStyle.Render(fmt.Sprintf("[ TIME TRAVEL | PAUSED | %s ]", snapshot.Timestamp.Format("15:04:05")))
+		currentBoxStyle = currentBoxStyle.BorderForeground(lipgloss.Color("220")) // Yellow border for time travel
+	} else {
+		timeStr = titleStyle.Render(fmt.Sprintf("[ LIVE | %s ]", snapshot.Timestamp.Format("15:04:05")))
+		currentBoxStyle = currentBoxStyle.BorderForeground(lipgloss.Color("240")) // Grey border for live
+	}
+
 	// 1. Heading Logo
 	logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
 
-	// 2. Search Bar
-	searchBox := boxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[ / to search ]"), m.searchInput.View()))
+	// 2. Search Bar & Status
+	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s    %s", titleStyle.Render("[ / to search | p to pause | <-/-> scrub ]"), m.searchInput.View(), timeStr))
 
 	// 3. Process Table
-	tableBox := boxStyle.Width(contentWidth).Render(m.table.View())
+	tableBox := currentBoxStyle.Width(contentWidth).Render(m.table.View())
 
 	// 4. Graphs and Top 5
 	halfWidth := (contentWidth / 2) - 1
@@ -320,21 +426,21 @@ func (m DashboardModel) View() string {
 		barWidth = 5
 	}
 	
-	cpuBar := drawProgressBar(m.latestSnapshot.TotalCPUPercentage, barWidth, "205")
-	memBar := drawProgressBar(m.latestSnapshot.TotalMemoryPercentage, barWidth, "36")
+	cpuBar := drawProgressBar(snapshot.TotalCPUPercentage, barWidth, "205")
+	memBar := drawProgressBar(snapshot.TotalMemoryPercentage, barWidth, "36")
 	stats := fmt.Sprintf("\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n",
-		titleStyle.Render("System CPU"), cpuBar, m.latestSnapshot.TotalCPUPercentage,
-		titleStyle.Render("System Mem"), memBar, m.latestSnapshot.TotalMemoryPercentage)
+		titleStyle.Render("System CPU"), cpuBar, snapshot.TotalCPUPercentage,
+		titleStyle.Render("System Mem"), memBar, snapshot.TotalMemoryPercentage)
 
-	statBox := boxStyle.Width(halfWidth).Height(7).Render(stats)
+	statBox := currentBoxStyle.Width(halfWidth).Height(7).Render(stats)
 
 	topHogs := ""
 	limit := 5
-	if len(m.latestSnapshot.Processes) < 5 {
-		limit = len(m.latestSnapshot.Processes)
+	if len(snapshot.Processes) < 5 {
+		limit = len(snapshot.Processes)
 	}
 	for i := 0; i < limit; i++ {
-		p := m.latestSnapshot.Processes[i]
+		p := snapshot.Processes[i]
 		
 		// Truncate process name if it's too long for the box
 		name := p.Name
@@ -348,7 +454,7 @@ func (m DashboardModel) View() string {
 		
 		topHogs += fmt.Sprintf(" %d. %s [%.1f%% C | %.1f%% M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
-	hogBox := boxStyle.Width(halfWidth).Height(7).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
+	hogBox := currentBoxStyle.Width(halfWidth).Height(7).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
 
 	bottomPanel := lipgloss.JoinHorizontal(lipgloss.Top, hogBox, statBox)
 
