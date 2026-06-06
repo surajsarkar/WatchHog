@@ -43,62 +43,23 @@ Out of desperation, I wrote a crude polling script that would monitor the instan
 
 Watchtower is the structured, open-source, compiled Go version of that life-saving script—built so no other team has to blindly guess what is crashing their servers at 3:00 AM.
 
-## Architecture
-
-Watchtower is designed as a strict Client-Server model, compiled into a single binary for effortless deployment.
-
-```text
-  +-----------------------------------------------------------------------------+
-  |                              WATCHTOWER BINARY                              |
-  +-----------------------------------------------------------------------------+
-               |                                                 |
-      [ watchtower daemon ]                             [ watchtower ui ]
-               |                                                 |
-               v                                                 v
-  +-------------------------+                     +-----------------------------+
-  |      PRODUCERS          |                     |       BUBBLE TEA TUI        |
-  |  (CPU/Mem Goroutines)   |                     |                             |
-  +-------------------------+                     |  +-----------------------+  |
-               |                                  |  |   Live Dashboard      |  |
-               | chan ResourceSnapshot            |  |    (Search/Filter)    |  |
-               v                                  |  +-----------------------+  |
-  +-------------------------+                     |              ^              |
-  |     ORCHESTRATOR        |                     |              | (HTTP GET)   |
-  |  (Threshold Evaluation) |                     |              v              |
-  +-------------------------+                     |  +-----------------------+  |
-    |          |          |                       |  |   Settings Tab        |  |
-    |          |          |                       |  | (Hot-Swap Thresholds) |  |
-    |          |          v                       |  +-----------------------+  |
-    |          |   +-------------------+          |              ^              |
-    |          |   |    API SERVER     | <=======================+ (HTTP POST)  |
-    |          |   | (127.0.0.1:9099)  |          |                             |
-    |          |   +-------------------+          |  +-----------------------+  |
-    |          v                                  |  |   Replayer Tab        |  |
-    |   +-----------------------+                 |  +-----------------------+  |
-    |   |     LOG ROTATOR       |                 |              ^              |
-    |   | (~/.watchtower/       |                 +--------------|--------------+
-    |   |   history.jsonl)      | <==============================+ (File Read)
-    |   +-----------------------+
-    v
-  +-------------------------+
-  |    NOTIFIER ENGINE      |
-  | +---------------------+ |
-  | | Console Plugin      | |
-  | | Email Plugin (Soon) | |
-  | +---------------------+ |
-  +-------------------------+
-```
-
 ## Features
 
 - **Decoupled Daemon**: Runs headlessly in the background. If the UI crashes, monitoring never stops.
 - **Concurrent Polling**: Uses isolated goroutines to read OS metrics via `gopsutil` without blocking the main event loop.
+- **Disk Space Monitoring**: Tracks explicit disk partitions to prevent storage exhaustion.
+- **Hierarchical Process Inspector**: View a unified process tree to identify parent-child relationships and see detailed execution metrics like Uptime, User/Sys CPU Time, and Threads.
 - **Live Search & Filter**: The TUI includes a Vim-friendly search bar to instantly isolate target processes and workers.
-- **Dynamic Hot-Swapping**: Update thresholds and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
+- **Dynamic Hot-Swapping**: Update thresholds, notification cooldowns, and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
 - **Persistent State**: Configurations and logs are cleanly stored in `~/.watchtower/`.
-- **Log Rotation**: Historical JSONL logs are automatically capped at 5MB and rotated with timestamps to prevent disk exhaustion.
+- **Log Rotation & GC**: Historical JSONL logs are automatically capped at 5MB, rotated, and cleaned up by a Garbage Collector after a configurable retention period.
 - **Time-Travel Debugging**: Writes a continuous `JSONL` state file. You can replay these logs in the TUI to scrub backward in time and locate resource spikes.
-- **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email, PagerDuty).
+- **Alert Fatigue Prevention**: Built-in Alert Cooldown engine mutates notifications per category to prevent spam.
+- **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email).
+
+## Contributing
+
+Interested in contributing? Check out our [Contributing Guide](CONTRIBUTING.md) for detailed architecture diagrams and instructions on how to extend the tool.
 
 ## Usage
 

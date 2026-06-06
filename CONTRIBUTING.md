@@ -1,0 +1,103 @@
+# Contributing to Watchtower
+
+We welcome contributions to Watchtower! This guide will help you understand the architecture and how to contribute to the project.
+
+## Architecture
+
+Watchtower is designed as a strict Client-Server model, compiled into a single binary for effortless deployment.
+
+```text
+  +-----------------------------------------------------------------------------+
+  |                              WATCHTOWER BINARY                              |
+  +-----------------------------------------------------------------------------+
+               |                                                 |
+      [ watchtower daemon ]                             [ watchtower ui ]
+               |                                                 |
+               v                                                 v
+  +-------------------------+                     +-----------------------------+
+  |      PRODUCERS          |                     |       BUBBLE TEA TUI        |
+  |  (CPU/Mem Goroutines)   |                     |                             |
+  +-------------------------+                     |  +-----------------------+  |
+               |                                  |  |   Live Dashboard      |  |
+               | chan ResourceSnapshot            |  |    (Search/Filter)    |  |
+               v                                  |  +-----------------------+  |
+  +-------------------------+                     |              ^              |
+  |     ORCHESTRATOR        |                     |              | (HTTP GET)   |
+  |  (Threshold Evaluation) |                     |              v              |
+  +-------------------------+                     |  +-----------------------+  |
+    |          |          |                       |  |   Settings Tab        |  |
+    |          |          |                       |  | (Hot-Swap Thresholds) |  |
+    |          |          v                       |  +-----------------------+  |
+    |          |   +-------------------+          |              ^              |
+    |          |   |    API SERVER     | <=======================+ (HTTP POST)  |
+    |          |   | (127.0.0.1:9099)  |          |                             |
+    |          |   +-------------------+          |  +-----------------------+  |
+    |          v                                  |  |   Replayer Tab        |  |
+    |   +-----------------------+                 |  +-----------------------+  |
+    |   |     LOG ROTATOR       |                 |              ^              |
+    |   | (~/.watchtower/       |                 +--------------|--------------+
+    |   |   history.jsonl)      | <==============================+ (File Read)
+    |   +-----------------------+
+    v
+  +-------------------------+
+  |    NOTIFIER ENGINE      |
+  | +---------------------+ |
+  | | Console Plugin      | |
+  | | Slack/Email Plugin  | |
+  | +---------------------+ |
+  +-------------------------+
+```
+
+### Detailed Component Architecture
+
+Here is a detailed breakdown of how the different components and packages interact:
+
+```mermaid
+graph TD
+    subgraph Daemon [Daemon - internal/daemon/]
+        O[Orchestrator<br/>orchestrator.go]
+        A[API Server<br/>api_server.go]
+        L[Log Rotator & GC<br/>orchestrator.go]
+    end
+
+    subgraph Metrics [Metrics - internal/metrics/]
+        P[Producer<br/>producer.go]
+        G[gopsutil]
+    end
+
+    subgraph Models [Models - internal/models/]
+        M[Data Structures<br/>models.go]
+    end
+
+    subgraph Notifiers [Notifiers - internal/notifiers/]
+        S[Slack Plugin<br/>slack.go]
+        E[Email Plugin<br/>email.go]
+    end
+
+    subgraph UI [TUI - internal/ui/]
+        D[Dashboard Model<br/>dashboard.go]
+        Set[Settings Model<br/>settings.go]
+    end
+
+    P -- Reads OS stats --> G
+    P -- Sends ResourceSnapshot --> O
+    O -- Checks thresholds --> M
+    O -- Triggers alerts --> S
+    O -- Triggers alerts --> E
+    O -- Writes history.jsonl --> L
+    A -- Exposes /config & /snapshot --> O
+    D -- Fetches snapshot via GET --> A
+    Set -- Mutates config via POST --> A
+```
+
+## How to Contribute
+1. **Fork and Clone**: Fork the repository and clone it to your local machine.
+2. **Setup**: Run `go mod tidy` to ensure all dependencies are installed.
+3. **Build**: Run `go build -o watchtower .` to compile the binary.
+4. **Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to test your changes.
+5. **Submit a PR**: Create a pull request with a detailed description of your changes.
+
+### Adding New Features
+- **Notifiers**: To add a new notification plugin (e.g., PagerDuty, Discord), implement the `Notifier` interface in `internal/notifiers/`.
+- **Metrics**: To capture new system metrics, update the `ResourceSnapshot` struct in `internal/models/models.go` and the polling logic in `internal/metrics/producer.go`.
+- **UI**: UI components are built using the [Bubble Tea](https://github.com/charmbracelet/bubbletea) framework. Modify the models in `internal/ui/`.
