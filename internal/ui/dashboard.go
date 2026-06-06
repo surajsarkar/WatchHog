@@ -462,21 +462,34 @@ func (m DashboardModel) View() string {
 		}
 
 		exePath := m.selectedProcess.Exe
-		if len(exePath) > 50 {
-			exePath = "..." + exePath[len(exePath)-47:] // truncate if too long
+		if len(exePath) > m.width-20 && m.width > 20 {
+			exePath = "..." + exePath[len(exePath)-(m.width-25):] // truncate based on terminal width
 		} else if exePath == "" {
 			exePath = "N/A"
+		}
+
+		boxWidth := m.width - 4
+		if boxWidth < 60 {
+			boxWidth = 60
+		}
+		
+		logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
+
+		boxHeight := m.height - 11
+		if boxHeight < 20 {
+			boxHeight = 20
 		}
 
 		popupBox := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color("62")).
 			Padding(1, 4).
-			Width(65)
+			Width(boxWidth).
+			Height(boxHeight)
 
 		title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("PROCESS INSPECTOR")
 		
-		info := fmt.Sprintf("%s %s\n%s %d\n%s %s (PID: %d)\n%s %d\n%s %d\n%s %s\n%s %.2f%%\n%s %.2f%% (%d MB)\n%s %s",
+		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
 			titleStyle.Render("Parent:"), statStyle.Render(parentName), m.selectedProcess.PPID,
@@ -488,10 +501,13 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("Executable:"), exePath,
 		)
 
-		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Render("[Press ESC to close]")
+		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(2).Render("[Press ESC to return to Dashboard]")
 
 		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info, help)
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, popupBox.Render(content))
+		formBox := popupBox.Render(content)
+		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox)
+		
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 	}
 
 	contentWidth := m.width - 4
