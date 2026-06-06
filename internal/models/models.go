@@ -12,6 +12,9 @@ type ProcessStats struct {
 	Cmdline       string  `json:"cmdline"`
 	Status        string  `json:"status"`
 	NumThreads    int32   `json:"num_threads"`
+	CreateTime    int64   `json:"create_time"`
+	CPUTimeUser   float64 `json:"cpu_time_user"`
+	CPUTimeSystem float64 `json:"cpu_time_system"`
 	CPUPercentage float64 `json:"cpu_percentage"`
 	MemPercentage float64 `json:"mem_percentage"`
 	MemBytes      uint64  `json:"mem_bytes"`

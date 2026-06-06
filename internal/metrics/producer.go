@@ -87,6 +87,13 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 		cmdline, _ := cachedProc.Cmdline()
 		status, _ := cachedProc.Status()
 		numThreads, _ := cachedProc.NumThreads()
+		createTime, _ := cachedProc.CreateTime()
+		cpuTimes, _ := cachedProc.Times()
+		var cpuUser, cpuSystem float64
+		if cpuTimes != nil {
+			cpuUser = cpuTimes.User
+			cpuSystem = cpuTimes.System
+		}
 
 		var memoryUsedInBytes uint64
 		if memoryInformation != nil {
@@ -108,6 +115,9 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 				Cmdline:       cmdline,
 				Status:        strings.Join(status, ","),
 				NumThreads:    numThreads,
+				CreateTime:    createTime,
+				CPUTimeUser:   cpuUser,
+				CPUTimeSystem: cpuSystem,
 				CPUPercentage: cpuUsagePercentage,
 				MemPercentage: memPercentage,
 				MemBytes:      memoryUsedInBytes,

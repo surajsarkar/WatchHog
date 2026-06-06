@@ -489,7 +489,13 @@ func (m DashboardModel) View() string {
 
 		title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("PROCESS INSPECTOR")
 		
-		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s",
+		uptime := "N/A"
+		if m.selectedProcess.CreateTime > 0 {
+			uptimeDur := time.Since(time.UnixMilli(m.selectedProcess.CreateTime))
+			uptime = uptimeDur.Round(time.Second).String()
+		}
+
+		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
 			titleStyle.Render("Parent:"), statStyle.Render(parentName), m.selectedProcess.PPID,
@@ -499,6 +505,8 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
 			titleStyle.Render("Mem Usage:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
 			titleStyle.Render("Executable:"), exePath,
+			titleStyle.Render("Wall Clock (Uptime):"), uptime,
+			titleStyle.Render("CPU Time:"), m.selectedProcess.CPUTimeUser, m.selectedProcess.CPUTimeSystem,
 		)
 
 		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(2).Render("[Press ESC to return to Dashboard]")
