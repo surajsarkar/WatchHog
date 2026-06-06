@@ -113,14 +113,23 @@ func runDaemon(cmd *cobra.Command, args []string) {
 
 	config := loadConfig(configPath)
 
-	// 3. Initialize Notifications
 	alertChannel := make(chan models.AlertData, 100)
+	apiServer := daemon.NewAPIServer()
+
+	// 3. Initialize Orchestrator
+	orchestrator, err := daemon.NewOrchestrator(config, configPath, logFilePath, alertChannel, apiServer)
+	if err != nil {
+		log.Fatalf("Failed to initialize orchestrator: %v", err)
+	}
+
+	// 4. Initialize Notifications
 	notifEngine := notifications.NewEngine(alertChannel)
 	notifEngine.RegisterPlugin(notifications.ConsoleNotifier{})
+	notifEngine.RegisterPlugin(notifications.NewSlackNotifier(orchestrator.GetConfig))
+	notifEngine.RegisterPlugin(notifications.NewEmailNotifier(orchestrator.GetConfig))
 	notifEngine.Start(ctx)
 
-	// 4. Initialize Local API Server
-	apiServer := daemon.NewAPIServer()
+	// 5. Initialize Local API Server
 	go func() {
 		fmt.Println("API Server running on http://127.0.0.1:9099")
 		if err := apiServer.Start(9099); err != nil {
@@ -128,12 +137,7 @@ func runDaemon(cmd *cobra.Command, args []string) {
 		}
 	}()
 
-	// 5. Initialize and Run Orchestrator
-	orchestrator, err := daemon.NewOrchestrator(config, configPath, logFilePath, alertChannel, apiServer)
-	if err != nil {
-		log.Fatalf("Failed to initialize orchestrator: %v", err)
-	}
-
+	// 6. Start the Event Loop
 	orchestrator.Run(ctx)
 }
 
