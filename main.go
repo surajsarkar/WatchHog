@@ -64,6 +64,9 @@ func loadConfig(path string) models.Config {
 		DisksToMonitor:            []string{"/"},
 		TopK:                      5,
 		PollInterval:              2 * time.Second,
+		Alerting: models.AlertConfig{
+			Cooldown: 2 * time.Hour,
+		},
 	}
 
 	data, err := os.ReadFile(path)
@@ -95,6 +98,9 @@ func loadConfig(path string) models.Config {
 	}
 	if len(cfg.DisksToMonitor) == 0 {
 		cfg.DisksToMonitor = []string{"/"}
+	}
+	if cfg.Alerting.Cooldown <= 0 {
+		cfg.Alerting.Cooldown = 2 * time.Hour
 	}
 
 	return cfg

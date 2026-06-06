@@ -64,8 +64,9 @@ type Config struct {
 }
 
 type AlertConfig struct {
-	Slack SlackConfig `json:"slack"`
-	Email EmailConfig `json:"email"`
+	Cooldown time.Duration `json:"cooldown"`
+	Slack    SlackConfig   `json:"slack"`
+	Email    EmailConfig   `json:"email"`
 }
 
 type EmailConfig struct {

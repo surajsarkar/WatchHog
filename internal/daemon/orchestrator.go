@@ -20,8 +20,9 @@ type Orchestrator struct {
 	logFile      *os.File
 	logFilePath  string
 	maxLogSize   int64
-	alertChannel chan models.AlertData
+	alertChannel chan<- models.AlertData
 	apiServer    *APIServer
+	lastAlertTimes map[string]time.Time
 }
 
 // NewOrchestrator creates a new Orchestrator, opening the historical log file.
@@ -39,6 +40,7 @@ func NewOrchestrator(config models.Config, configPath string, logFilePath string
 		maxLogSize:   5 * 1024 * 1024, // 5MB threshold
 		alertChannel: alertChannel,
 		apiServer:    apiServer,
+		lastAlertTimes: make(map[string]time.Time),
 	}
 
 	// Link API server back to Orchestrator to allow config updates
@@ -99,18 +101,18 @@ func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.Resource
 
 	if systemSnapshot.TotalCPUPercentage > cfg.CPUThresholdPercentage {
 		alertReason := fmt.Sprintf("CPU threshold breached: %.2f%%", systemSnapshot.TotalCPUPercentage)
-		orchestrator.triggerAlert(systemSnapshot, alertReason)
+		orchestrator.triggerAlert(systemSnapshot, "CPU", alertReason)
 	}
 
 	if systemSnapshot.TotalMemoryPercentage > cfg.MemoryThresholdPercentage {
 		alertReason := fmt.Sprintf("Memory threshold breached: %.2f%%", systemSnapshot.TotalMemoryPercentage)
-		orchestrator.triggerAlert(systemSnapshot, alertReason)
+		orchestrator.triggerAlert(systemSnapshot, "Memory", alertReason)
 	}
 
 	for _, d := range systemSnapshot.Disks {
 		if d.UsedPercent > cfg.DiskThresholdPercentage {
 			alertReason := fmt.Sprintf("Disk threshold breached on %s: %.2f%%", d.Mountpoint, d.UsedPercent)
-			orchestrator.triggerAlert(systemSnapshot, alertReason)
+			orchestrator.triggerAlert(systemSnapshot, "Disk-"+d.Mountpoint, alertReason)
 		}
 	}
 }
@@ -154,8 +156,17 @@ func (orchestrator *Orchestrator) rotateLogFile() {
 	}
 }
 
-// triggerAlert attempts to send an alert down the channel.
-func (orchestrator *Orchestrator) triggerAlert(systemSnapshot models.ResourceSnapshot, reason string) {
+// triggerAlert attempts to send an alert down the channel, observing category cooldowns.
+func (orchestrator *Orchestrator) triggerAlert(systemSnapshot models.ResourceSnapshot, category string, reason string) {
+	cfg := orchestrator.GetConfig()
+	
+	if lastTime, exists := orchestrator.lastAlertTimes[category]; exists {
+		if time.Since(lastTime) < cfg.Alerting.Cooldown {
+			return // Cooldown active, drop alert
+		}
+	}
+	orchestrator.lastAlertTimes[category] = time.Now()
+
 	alert := models.AlertData{
 		Snapshot: systemSnapshot,
 		Reason:   reason,
