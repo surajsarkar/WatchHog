@@ -46,6 +46,17 @@ type Config struct {
 
 type AlertConfig struct {
 	Slack SlackConfig `json:"slack"`
+	Email EmailConfig `json:"email"`
+}
+
+type EmailConfig struct {
+	Enabled    bool     `json:"enabled"`
+	SMTPServer string   `json:"smtp_server"`
+	SMTPPort   int      `json:"smtp_port"`
+	Username   string   `json:"username"`
+	Password   string   `json:"password"`
+	FromAddr   string   `json:"from_addr"`
+	ToAddrs    []string `json:"to_addrs"`
 }
 
 type SlackConfig struct {
