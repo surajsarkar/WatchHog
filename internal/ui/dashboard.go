@@ -450,14 +450,48 @@ func (m DashboardModel) View() string {
 
 	// Popup rendering overlay
 	if m.showPopup {
-		popupStr := fmt.Sprintf("Detailed Process Inspection\n\nName: %s\nPID: %d\nCPU Usage: %.2f%%\nMemory Usage: %.2f%%\nMemory (MB): %d MB\n\n[Press ESC to close]",
-			statStyle.Render(m.selectedProcess.Name),
-			m.selectedProcess.PID,
-			m.selectedProcess.CPUPercentage,
-			m.selectedProcess.MemPercentage,
-			m.selectedProcess.MemBytes/1024/1024,
+		childrenCount := 0
+		parentName := "Unknown/Init"
+		for _, p := range snapshot.Processes {
+			if p.PPID == m.selectedProcess.PID && p.PID != m.selectedProcess.PID {
+				childrenCount++
+			}
+			if p.PID == m.selectedProcess.PPID {
+				parentName = p.Name
+			}
+		}
+
+		exePath := m.selectedProcess.Exe
+		if len(exePath) > 50 {
+			exePath = "..." + exePath[len(exePath)-47:] // truncate if too long
+		} else if exePath == "" {
+			exePath = "N/A"
+		}
+
+		popupBox := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("62")).
+			Padding(1, 4).
+			Width(65)
+
+		title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("PROCESS INSPECTOR")
+		
+		info := fmt.Sprintf("%s %s\n%s %d\n%s %s (PID: %d)\n%s %d\n%s %d\n%s %s\n%s %.2f%%\n%s %.2f%% (%d MB)\n%s %s",
+			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
+			titleStyle.Render("PID:"), m.selectedProcess.PID,
+			titleStyle.Render("Parent:"), statStyle.Render(parentName), m.selectedProcess.PPID,
+			titleStyle.Render("Children:"), childrenCount,
+			titleStyle.Render("Threads:"), m.selectedProcess.NumThreads,
+			titleStyle.Render("Status:"), m.selectedProcess.Status,
+			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
+			titleStyle.Render("Mem Usage:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
+			titleStyle.Render("Executable:"), exePath,
 		)
-		return "\n\n\n" + lipgloss.PlaceHorizontal(m.width, lipgloss.Center, popupStyle.Render(popupStr))
+
+		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Render("[Press ESC to close]")
+
+		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info, help)
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, popupBox.Render(content))
 	}
 
 	contentWidth := m.width - 4
