@@ -56,38 +56,40 @@ func saveConfig(config models.Config) tea.Cmd {
 }
 
 type SettingsModel struct {
-	inputs     []textinput.Model
-	focusIndex int
-	config     *models.Config
-	status     string
-	width      int
-	height     int
+	inputs       []textinput.Model
+	slackEnabled bool
+	emailEnabled bool
+	focusIndex   int
+	config       *models.Config
+	status       string
+	width        int
+	height       int
 }
 
 func NewSettingsModel() SettingsModel {
 	m := SettingsModel{
-		inputs: make([]textinput.Model, 4),
+		inputs: make([]textinput.Model, 11),
 	}
 
 	var t textinput.Model
 	for i := range m.inputs {
 		t = textinput.New()
 		t.Cursor.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
-		t.CharLimit = 10
+		t.CharLimit = 200
+		t.Width = 60
 		
 		switch i {
-		case 0:
-			t.Prompt = " CPU Threshold %: "
-			t.Placeholder = "80.0"
-		case 1:
-			t.Prompt = " Memory Threshold %: "
-			t.Placeholder = "90.0"
-		case 2:
-			t.Prompt = " Top K Processes to Log: "
-			t.Placeholder = "5"
-		case 3:
-			t.Prompt = " Polling Interval (s): "
-			t.Placeholder = "2.0"
+		case 0: t.Prompt = " CPU THRESHOLD %: "; t.Placeholder = "80.0"
+		case 1: t.Prompt = " MEMORY THRESHOLD %: "; t.Placeholder = "90.0"
+		case 2: t.Prompt = " TOP K PROCESSES: "; t.Placeholder = "5"
+		case 3: t.Prompt = " POLLING INTERVAL (S): "; t.Placeholder = "2.0"
+		case 4: t.Prompt = " WEBHOOK URL: "; t.Placeholder = "https://hooks.slack.com/..."
+		case 5: t.Prompt = " SMTP SERVER: "; t.Placeholder = "127.0.0.1"
+		case 6: t.Prompt = " SMTP PORT: "; t.Placeholder = "1025"
+		case 7: t.Prompt = " SMTP USERNAME: "; t.Placeholder = "user"
+		case 8: t.Prompt = " SMTP PASSWORD: "; t.Placeholder = "pass"; t.EchoMode = textinput.EchoPassword; t.EchoCharacter = '*'
+		case 9: t.Prompt = " FROM ADDRESS: "; t.Placeholder = "watchtower@localhost"
+		case 10: t.Prompt = " TO ADDRESSES (CSV): "; t.Placeholder = "dev@company.com"
 		}
 
 		m.inputs[i] = t
@@ -116,8 +118,20 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 			m.inputs[1].SetValue(fmt.Sprintf("%.1f", m.config.MemoryThresholdPercentage))
 			m.inputs[2].SetValue(fmt.Sprintf("%d", m.config.TopK))
 			m.inputs[3].SetValue(fmt.Sprintf("%.1f", m.config.PollInterval.Seconds()))
+			
+			m.slackEnabled = m.config.Alerting.Slack.Enabled
+			m.inputs[4].SetValue(m.config.Alerting.Slack.WebhookURL)
+			
+			m.emailEnabled = m.config.Alerting.Email.Enabled
+			m.inputs[5].SetValue(m.config.Alerting.Email.SMTPServer)
+			m.inputs[6].SetValue(fmt.Sprintf("%d", m.config.Alerting.Email.SMTPPort))
+			m.inputs[7].SetValue(m.config.Alerting.Email.Username)
+			m.inputs[8].SetValue(m.config.Alerting.Email.Password)
+			m.inputs[9].SetValue(m.config.Alerting.Email.FromAddr)
+			m.inputs[10].SetValue(strings.Join(m.config.Alerting.Email.ToAddrs, ","))
+
 			m.status = "Config loaded from daemon."
-			cmds = append(cmds, m.updateFocus()) // trigger visual focus on first input
+			cmds = append(cmds, m.updateFocus())
 		} else {
 			m.status = "Error loading config: " + msg.err.Error()
 		}
@@ -136,27 +150,62 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = len(m.inputs) - 1
+				m.focusIndex = 12 // 13 total focusable items (0 to 12)
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > len(m.inputs)-1 {
+			if m.focusIndex > 12 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
+		case " ":
+			if m.focusIndex == 4 {
+				m.slackEnabled = !m.slackEnabled
+			} else if m.focusIndex == 6 {
+				m.emailEnabled = !m.emailEnabled
+			}
 		case "enter":
-			// Save
 			if m.config != nil {
 				cpu, _ := strconv.ParseFloat(m.inputs[0].Value(), 64)
 				mem, _ := strconv.ParseFloat(m.inputs[1].Value(), 64)
 				topK, _ := strconv.Atoi(m.inputs[2].Value())
 				interval, _ := strconv.ParseFloat(m.inputs[3].Value(), 64)
 				
+				slackUrl := m.inputs[4].Value()
+				smtpServer := m.inputs[5].Value()
+				smtpPort, _ := strconv.Atoi(m.inputs[6].Value())
+				smtpUser := m.inputs[7].Value()
+				smtpPass := m.inputs[8].Value()
+				fromAddr := m.inputs[9].Value()
+				toAddrsStr := m.inputs[10].Value()
+
+				var toAddrs []string
+				if toAddrsStr != "" {
+					parts := strings.Split(toAddrsStr, ",")
+					for _, p := range parts {
+						p = strings.TrimSpace(p)
+						if p != "" {
+							toAddrs = append(toAddrs, p)
+						}
+					}
+				}
+
 				m.config.CPUThresholdPercentage = cpu
 				m.config.MemoryThresholdPercentage = mem
 				m.config.TopK = topK
 				m.config.PollInterval = time.Duration(interval * float64(time.Second))
+				
+				m.config.Alerting.Slack.WebhookURL = slackUrl
+				m.config.Alerting.Slack.Enabled = m.slackEnabled
+
+				m.config.Alerting.Email.SMTPServer = smtpServer
+				m.config.Alerting.Email.SMTPPort = smtpPort
+				m.config.Alerting.Email.Username = smtpUser
+				m.config.Alerting.Email.Password = smtpPass
+				m.config.Alerting.Email.FromAddr = fromAddr
+				m.config.Alerting.Email.ToAddrs = toAddrs
+				m.config.Alerting.Email.Enabled = m.emailEnabled
 				
 				m.status = "Saving configuration..."
 				cmds = append(cmds, saveConfig(*m.config))
@@ -164,7 +213,6 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		}
 	}
 
-	// Update inputs for typing
 	for i := range m.inputs {
 		var cmd tea.Cmd
 		m.inputs[i], cmd = m.inputs[i].Update(msg)
@@ -178,43 +226,95 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
-	for i := 0; i < len(m.inputs); i++ {
-		if i == m.focusIndex {
-			cmds = append(cmds, m.inputs[i].Focus())
-			m.inputs[i].PromptStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Bold(true)
-			m.inputs[i].TextStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
-		} else {
-			m.inputs[i].Blur()
-			m.inputs[i].PromptStyle = lipgloss.NewStyle()
-			m.inputs[i].TextStyle = lipgloss.NewStyle()
-		}
+	
+	// Map focusIndex (0-12) to textinput index (0-10)
+	inputFocusMap := map[int]int{
+		0: 0, 1: 1, 2: 2, 3: 3,
+		5: 4, // index 4 is Slack Toggle
+		7: 5, 8: 6, 9: 7, 10: 8, 11: 9, 12: 10, // index 6 is Email Toggle
 	}
+
+	for i := 0; i < len(m.inputs); i++ {
+		m.inputs[i].Blur()
+		m.inputs[i].PromptStyle = lipgloss.NewStyle()
+		m.inputs[i].TextStyle = lipgloss.NewStyle()
+	}
+
+	if idx, ok := inputFocusMap[m.focusIndex]; ok {
+		cmds = append(cmds, m.inputs[idx].Focus())
+		m.inputs[idx].PromptStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Bold(true)
+		m.inputs[idx].TextStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
+	}
+
 	return tea.Batch(cmds...)
 }
 
+func (m SettingsModel) renderToggle(label string, enabled bool, focused bool) string {
+	state := "[ ] DISABLED"
+	color := lipgloss.Color("240")
+	
+	if enabled {
+		state = "[x] ENABLED "
+		color = lipgloss.Color("42")
+	}
+	
+	style := lipgloss.NewStyle().Foreground(color)
+	if focused {
+		style = style.Background(lipgloss.Color("236")).Bold(true)
+	}
+
+	return fmt.Sprintf(" %s %s", lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Render(label), style.Render(state))
+}
+
 func (m SettingsModel) View() string {
+	boxWidth := m.width - 4
+	if boxWidth < 60 {
+		boxWidth = 60
+	}
+	boxHeight := m.height - 4
+	if boxHeight < 20 {
+		boxHeight = 20
+	}
+
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("62")).
 		Padding(1, 4).
-		Width(60)
+		Width(boxWidth).
+		Height(boxHeight)
 
-	title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("DAEMON CONFIGURATION")
+	title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("SETTINGS")
+
+	sectionStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("62")).Bold(true).Underline(true).MarginTop(1).MarginBottom(1)
+	subSectionStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Bold(true).MarginTop(1)
 
 	var b strings.Builder
-	for i := range m.inputs {
-		b.WriteString(m.inputs[i].View())
-		if i < len(m.inputs)-1 {
-			b.WriteRune('\n')
-			b.WriteRune('\n')
-		}
+    
+	b.WriteString(sectionStyle.Render("APP"))
+	b.WriteString("\n")
+	for i := 0; i < 4; i++ {
+		b.WriteString(m.inputs[i].View() + "\n")
 	}
 
-	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("\n\n[Up/Down] Navigate  •  [Enter] Push live to Daemon")
+	b.WriteString(sectionStyle.Render("ALERTS"))
+	b.WriteString("\n")
+	
+	b.WriteString(subSectionStyle.Render("SLACK"))
+	b.WriteString("\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 4) + "\n")
+	b.WriteString(m.inputs[4].View() + "\n")
+
+	b.WriteString(subSectionStyle.Render("EMAIL"))
+	b.WriteString("\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 6) + "\n")
+	for i := 5; i < 11; i++ {
+		b.WriteString(m.inputs[i].View() + "\n")
+	}
+
+	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("\n[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
 	status := lipgloss.NewStyle().Foreground(lipgloss.Color("36")).Render("\n" + m.status)
 
-	content := lipgloss.JoinVertical(lipgloss.Center, title, "\n", b.String(), help, status)
+	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), help, status)
 	
-	// Center it perfectly in the available window space
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box.Render(content))
 }
