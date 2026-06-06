@@ -1,0 +1,41 @@
+version: 2
+project_name: watchtower
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    main: .
+    binary: watchtower
+
+archives:
+  - format: tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+
+checksum:
+  name_template: 'checksums.txt'
+
+nfpms:
+  - vendor: "surajsarkar"
+    homepage: "https://github.com/surajsarkar/watchtower"
+    maintainer: "Suraj Sarkar <surajsarkar@example.com>"
+    description: "A low-overhead, highly concurrent system monitor and alerting daemon."
+    license: "MIT"
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/local/bin
+
+release:
+  github:
+    owner: surajsarkar
+    name: watchtower
