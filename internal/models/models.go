@@ -20,6 +20,14 @@ type ProcessStats struct {
 	MemBytes      uint64  `json:"mem_bytes"`
 }
 
+type DiskStats struct {
+	Mountpoint  string  `json:"mountpoint"`
+	Fstype      string  `json:"fstype"`
+	UsedPercent float64 `json:"used_percent"`
+	FreeBytes   uint64  `json:"free_bytes"`
+	TotalBytes  uint64  `json:"total_bytes"`
+}
+
 // ResourceSnapshot represents the state of the system at a given point in time.
 // This is the core payload that our goroutines will pass around.
 type ResourceSnapshot struct {
@@ -28,6 +36,7 @@ type ResourceSnapshot struct {
 	TotalMemoryBytes      uint64         `json:"total_memory_bytes"`
 	TotalMemoryPercentage float64        `json:"total_memory_percentage"`
 	Processes             []ProcessStats `json:"processes"`
+	Disks                 []DiskStats    `json:"disks"`
 }
 
 // AlertData is the payload sent to Notifiers when a threshold is breached.
@@ -47,6 +56,8 @@ type Notifier interface {
 type Config struct {
 	MemoryThresholdPercentage float64       `json:"memory_threshold_percentage"`
 	CPUThresholdPercentage    float64       `json:"cpu_threshold_percentage"`
+	DiskThresholdPercentage   float64       `json:"disk_threshold_percentage"`
+	DisksToMonitor            []string      `json:"disks_to_monitor"`
 	TopK                      int           `json:"top_k"`
 	PollInterval              time.Duration `json:"poll_interval"`
 	Alerting                  AlertConfig   `json:"alerting"`

@@ -9,6 +9,7 @@ import (
 	"watchtower/internal/models"
 
 	"github.com/shirou/gopsutil/v3/cpu"
+	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/mem"
 	"github.com/shirou/gopsutil/v3/process"
 )
@@ -29,7 +30,7 @@ func StartProducer(ctx context.Context, getConfig func() models.Config, snapshot
 				timer.Stop()
 				return
 			case <-timer.C:
-				systemSnapshot, err := gatherMetrics()
+				systemSnapshot, err := gatherMetrics(cfg)
 				if err != nil {
 					continue
 				}
@@ -44,7 +45,7 @@ func StartProducer(ctx context.Context, getConfig func() models.Config, snapshot
 	}()
 }
 
-func gatherMetrics() (models.ResourceSnapshot, error) {
+func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 	systemSnapshot := models.ResourceSnapshot{
 		Timestamp: time.Now(),
 	}
@@ -60,6 +61,19 @@ func gatherMetrics() (models.ResourceSnapshot, error) {
 	cpuUsagePercentages, err := cpu.Percent(0, false)
 	if err == nil && len(cpuUsagePercentages) > 0 {
 		systemSnapshot.TotalCPUPercentage = cpuUsagePercentages[0]
+	}
+
+	for _, mountpoint := range cfg.DisksToMonitor {
+		usage, err := disk.Usage(mountpoint)
+		if err == nil && usage.Total > 0 {
+			systemSnapshot.Disks = append(systemSnapshot.Disks, models.DiskStats{
+				Mountpoint:  mountpoint,
+				Fstype:      usage.Fstype,
+				UsedPercent: usage.UsedPercent,
+				FreeBytes:   usage.Free,
+				TotalBytes:  usage.Total,
+			})
+		}
 	}
 
 	systemProcesses, err := process.Processes()

@@ -169,8 +169,8 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		m.height = msg.Height
 
 		// Dynamically resize the table to fill vertical space
-		// Logo is ~7, search is 3, bottom panel is 9, navigation header is 1.
-		tableHeight := m.height - 23
+		// Logo is ~7, search is 3, bottom panel is 12, navigation header is 1.
+		tableHeight := m.height - 26
 		if tableHeight < 5 {
 			tableHeight = 5
 		}
@@ -558,11 +558,25 @@ func (m DashboardModel) View() string {
 	
 	cpuBar := drawProgressBar(snapshot.TotalCPUPercentage, barWidth, "205")
 	memBar := drawProgressBar(snapshot.TotalMemoryPercentage, barWidth, "36")
-	stats := fmt.Sprintf("\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n",
-		titleStyle.Render("System CPU"), cpuBar, snapshot.TotalCPUPercentage,
-		titleStyle.Render("System Mem"), memBar, snapshot.TotalMemoryPercentage)
 
-	statBox := currentBoxStyle.Width(halfWidth).Height(7).Render(stats)
+	var maxDisk models.DiskStats
+	for _, d := range snapshot.Disks {
+		if d.UsedPercent > maxDisk.UsedPercent {
+			maxDisk = d
+		}
+	}
+	diskLabel := "System Disk"
+	if maxDisk.Mountpoint != "" {
+		diskLabel = fmt.Sprintf("Disk (%s)", maxDisk.Mountpoint)
+	}
+	diskBar := drawProgressBar(maxDisk.UsedPercent, barWidth, "208") // Orange
+
+	stats := fmt.Sprintf("\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n",
+		titleStyle.Render("System CPU"), cpuBar, snapshot.TotalCPUPercentage,
+		titleStyle.Render("System Mem"), memBar, snapshot.TotalMemoryPercentage,
+		titleStyle.Render(diskLabel), diskBar, maxDisk.UsedPercent)
+
+	statBox := currentBoxStyle.Width(halfWidth).Height(10).Render(stats)
 
 	topHogs := ""
 	limit := 5
@@ -584,7 +598,7 @@ func (m DashboardModel) View() string {
 		
 		topHogs += fmt.Sprintf(" %d. %s [%.1f%% C | %.1f%% M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
-	hogBox := currentBoxStyle.Width(halfWidth).Height(7).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
+	hogBox := currentBoxStyle.Width(halfWidth).Height(10).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
 
 	bottomPanel := lipgloss.JoinHorizontal(lipgloss.Top, hogBox, statBox)
 

@@ -106,6 +106,13 @@ func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.Resource
 		alertReason := fmt.Sprintf("Memory threshold breached: %.2f%%", systemSnapshot.TotalMemoryPercentage)
 		orchestrator.triggerAlert(systemSnapshot, alertReason)
 	}
+
+	for _, d := range systemSnapshot.Disks {
+		if d.UsedPercent > cfg.DiskThresholdPercentage {
+			alertReason := fmt.Sprintf("Disk threshold breached on %s: %.2f%%", d.Mountpoint, d.UsedPercent)
+			orchestrator.triggerAlert(systemSnapshot, alertReason)
+		}
+	}
 }
 
 // writeToJSONLLog serializes the snapshot and appends it to the log file.

@@ -60,6 +60,8 @@ func loadConfig(path string) models.Config {
 	cfg := models.Config{
 		CPUThresholdPercentage:    80.0,
 		MemoryThresholdPercentage: 90.0,
+		DiskThresholdPercentage:   90.0,
+		DisksToMonitor:            []string{"/"},
 		TopK:                      5,
 		PollInterval:              2 * time.Second,
 	}
@@ -87,6 +89,12 @@ func loadConfig(path string) models.Config {
 	}
 	if cfg.MemoryThresholdPercentage <= 0 {
 		cfg.MemoryThresholdPercentage = 90.0
+	}
+	if cfg.DiskThresholdPercentage <= 0 {
+		cfg.DiskThresholdPercentage = 90.0
+	}
+	if len(cfg.DisksToMonitor) == 0 {
+		cfg.DisksToMonitor = []string{"/"}
 	}
 
 	return cfg
