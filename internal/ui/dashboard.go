@@ -44,9 +44,10 @@ type metricsReceivedMsg struct {
 	err      error
 }
 
+var httpClient = &http.Client{Timeout: 2 * time.Second}
+
 func fetchLiveMetrics() tea.Msg {
-	client := http.Client{Timeout: 2 * time.Second}
-	response, err := client.Get("http://127.0.0.1:9099/metrics")
+	response, err := httpClient.Get("http://127.0.0.1:9099/metrics")
 	if err != nil {
 		return metricsReceivedMsg{err: err}
 	}
@@ -69,10 +70,12 @@ type DashboardModel struct {
 	isPaused        bool
 	isReplayMode    bool
 	fetchError      error
-	showPopup       bool
-	selectedProcess models.ProcessStats
-	width           int
-	height          int
+	showPopup             bool
+	selectedProcess       models.ProcessStats
+	selectedChildrenCount int
+	selectedParentName    string
+	width                 int
+	height                int
 }
 
 func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
@@ -138,7 +141,7 @@ func NewDashboardModel(replayFile string) DashboardModel {
 		m.history = parseJSONLLastN(replayFile, 0)
 		if len(m.history) > 0 {
 			m.scrubIndex = len(m.history) - 1
-			m.updateTable()
+			m = m.updateTable()
 		} else {
 			m.fetchError = fmt.Errorf("no valid snapshots found in %s", replayFile)
 		}
@@ -148,7 +151,7 @@ func NewDashboardModel(replayFile string) DashboardModel {
 		m.history = parseJSONLLastN(historyPath, 500)
 		if len(m.history) > 0 {
 			m.scrubIndex = len(m.history) - 1
-			m.updateTable()
+			m = m.updateTable()
 		}
 	}
 
@@ -209,7 +212,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			}
 			if !m.isPaused {
 				m.scrubIndex = len(m.history) - 1
-				m.updateTable()
+				m = m.updateTable()
 			}
 		}
 
@@ -223,19 +226,19 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 					if !m.isPaused && len(m.history) > 0 {
 						m.scrubIndex = len(m.history) - 1 // Snap back to present
 					}
-					m.updateTable()
+					m = m.updateTable()
 				}
 				return m, nil
 			case "left":
 				if m.isPaused && m.scrubIndex > 0 {
 					m.scrubIndex--
-					m.updateTable()
+					m = m.updateTable()
 					return m, nil
 				}
 			case "right":
 				if m.isPaused && m.scrubIndex < len(m.history)-1 {
 					m.scrubIndex++
-					m.updateTable()
+					m = m.updateTable()
 					return m, nil
 				}
 			}
@@ -263,7 +266,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 				m.searchInput.Blur()
 				m.searchInput.SetValue("")
 				m.table.Focus()
-				m.updateTable()
+				m = m.updateTable()
 				return m, nil
 			}
 			
@@ -289,6 +292,17 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 							m.selectedProcess = p
 							m.showPopup = true
 							m.table.Blur()
+							
+							m.selectedChildrenCount = 0
+							m.selectedParentName = "Unknown/Init"
+							for _, p2 := range snapshot.Processes {
+								if p2.PPID == m.selectedProcess.PID && p2.PID != m.selectedProcess.PID {
+									m.selectedChildrenCount++
+								}
+								if p2.PID == m.selectedProcess.PPID {
+									m.selectedParentName = p2.Name
+								}
+							}
 							break
 						}
 					}
@@ -304,7 +318,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 
 	// Live search filter on keypresses
 	if m.searchInput.Focused() {
-		m.updateTable()
+		m = m.updateTable()
 	}
 
 	// Route events to the table if it's focused
@@ -316,9 +330,9 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m *DashboardModel) updateTable() {
+func (m DashboardModel) updateTable() DashboardModel {
 	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
-		return
+		return m
 	}
 
 	snapshot := m.history[m.scrubIndex]
@@ -418,6 +432,8 @@ func (m *DashboardModel) updateTable() {
 	} else if len(rows) > 0 {
 		m.table.SetCursor(len(rows) - 1)
 	}
+	
+	return m
 }
 
 func drawProgressBar(percent float64, width int, color string) string {
@@ -450,17 +466,6 @@ func (m DashboardModel) View() string {
 
 	// Popup rendering overlay
 	if m.showPopup {
-		childrenCount := 0
-		parentName := "Unknown/Init"
-		for _, p := range snapshot.Processes {
-			if p.PPID == m.selectedProcess.PID && p.PID != m.selectedProcess.PID {
-				childrenCount++
-			}
-			if p.PID == m.selectedProcess.PPID {
-				parentName = p.Name
-			}
-		}
-
 		exePath := m.selectedProcess.Exe
 		if len(exePath) > m.width-20 && m.width > 20 {
 			exePath = "..." + exePath[len(exePath)-(m.width-25):] // truncate based on terminal width
@@ -498,8 +503,8 @@ func (m DashboardModel) View() string {
 		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
-			titleStyle.Render("Parent:"), statStyle.Render(parentName), m.selectedProcess.PPID,
-			titleStyle.Render("Children:"), childrenCount,
+			titleStyle.Render("Parent:"), statStyle.Render(m.selectedParentName), m.selectedProcess.PPID,
+			titleStyle.Render("Children:"), m.selectedChildrenCount,
 			titleStyle.Render("Threads:"), m.selectedProcess.NumThreads,
 			titleStyle.Render("Status:"), m.selectedProcess.Status,
 			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,

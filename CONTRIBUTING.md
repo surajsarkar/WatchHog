@@ -93,7 +93,7 @@ graph TD
 ## How to Contribute
 1. **Fork and Clone**: Fork the repository and clone it to your local machine.
 2. **Setup**: Run `go mod tidy` to ensure all dependencies are installed.
-3. **Build**: Run `go build -o watchtower .` to compile the binary.
+3. **Build**: Run `go build -o watchtower ./cmd/watchtower` to compile the binary.
 4. **Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to test your changes.
 5. **Submit a PR**: Create a pull request with a detailed description of your changes.
 
