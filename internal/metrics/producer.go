@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"watchtower/internal/models"
@@ -17,7 +18,10 @@ import (
 // We cache process pointers globally for the producer because gopsutil's process.Percent(0)
 // calculates CPU usage based on the time elapsed since the *last time it was called on that specific struct*.
 // If we recreate the structs every tick, CPU usage will always be 0.
-var processCache = make(map[int32]*process.Process)
+var (
+	processCache = make(map[int32]*process.Process)
+	cacheMutex   sync.Mutex
+)
 
 func StartProducer(ctx context.Context, getConfig func() models.Config, snapshotChannel chan<- models.ResourceSnapshot) {
 	go func() {
@@ -76,6 +80,9 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 		}
 	}
 
+	cacheMutex.Lock()
+	defer cacheMutex.Unlock()
+
 	systemProcesses, err := process.Processes()
 	if err != nil {
 		return systemSnapshot, err
@@ -87,6 +94,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 	for _, p := range systemProcesses {
 		// Use cached process if it exists to get accurate CPU delta
 		cachedProc, exists := processCache[p.Pid]
+		
 		if !exists {
 			cachedProc = p
 		}
@@ -139,7 +147,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 		}
 	}
 
-	// Swap the cache to clear out dead processes
+	// Swap the cache to clear out dead processes securely
 	processCache = newCache
 
 	sort.Slice(processStatisticsList, func(i, j int) bool {
