@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"encoding/gob"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -41,8 +42,8 @@ func (api *APIServer) handleGetMetrics(writer http.ResponseWriter, request *http
 	snapshot := api.latestSnapshot
 	api.mutex.RUnlock()
 
-	writer.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(writer).Encode(snapshot)
+	writer.Header().Set("Content-Type", "application/octet-stream")
+	_ = gob.NewEncoder(writer).Encode(snapshot)
 }
 
 // handleConfig returns or updates the daemon configuration.

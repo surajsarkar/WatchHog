@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/gob"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -54,7 +55,7 @@ func fetchLiveMetrics() tea.Msg {
 	defer response.Body.Close()
 
 	var snapshot models.ResourceSnapshot
-	if err := json.NewDecoder(response.Body).Decode(&snapshot); err != nil {
+	if err := gob.NewDecoder(response.Body).Decode(&snapshot); err != nil {
 		return metricsReceivedMsg{err: err}
 	}
 
@@ -206,9 +207,11 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			m.fetchError = msg.err
 		} else {
 			m.fetchError = nil
-			m.history = append(m.history, msg.snapshot)
-			if len(m.history) > 500 {
-				m.history = m.history[1:] // Maintain a bounded live buffer
+			if len(m.history) == 500 {
+				copy(m.history, m.history[1:])
+				m.history[499] = msg.snapshot
+			} else {
+				m.history = append(m.history, msg.snapshot)
 			}
 			if !m.isPaused {
 				m.scrubIndex = len(m.history) - 1
