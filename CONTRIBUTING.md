@@ -85,9 +85,9 @@ graph TD
     O -- Triggers alerts --> S
     O -- Triggers alerts --> E
     O -- Writes history.jsonl --> L
-    A -- Exposes /config & /snapshot --> O
-    D -- Fetches snapshot via GET --> A
-    Set -- Mutates config via POST --> A
+    A -- Exposes /config & /metrics --> O
+    D -- Fetches snapshot via GET (Gob Binary) --> A
+    Set -- Mutates config via POST (JSON) --> A
 ```
 
 ## How to Contribute

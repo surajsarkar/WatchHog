@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"encoding/gob"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ func TestAPIServer_GetMetrics(t *testing.T) {
 	}
 
 	var parsed models.ResourceSnapshot
-	if err := json.NewDecoder(rr.Body).Decode(&parsed); err != nil {
+	if err := gob.NewDecoder(rr.Body).Decode(&parsed); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
 
