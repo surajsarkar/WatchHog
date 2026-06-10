@@ -20,6 +20,8 @@ import (
 	"watchtower/internal/ui"
 )
 
+var profileFlag bool
+
 func main() {
 	var rootCmd = &cobra.Command{
 		Use:   "watchtower",
@@ -47,6 +49,7 @@ func main() {
 	}
 
 	uiCmd.Flags().StringVarP(&replayFile, "replay", "r", "", "Path to history.jsonl file to replay offline")
+	daemonCmd.Flags().BoolVarP(&profileFlag, "profile", "p", false, "Enable pprof profiling endpoints on :9099/debug/pprof/")
 
 	rootCmd.AddCommand(daemonCmd, uiCmd)
 
@@ -140,6 +143,9 @@ func runDaemon(cmd *cobra.Command, args []string) {
 	logFilePath := filepath.Join(watchtowerDir, "history.jsonl")
 
 	config := loadConfig(configPath)
+	if profileFlag {
+		config.EnableProfiling = true
+	}
 
 	alertChannel := make(chan models.AlertData, 100)
 	apiServer := daemon.NewAPIServer()

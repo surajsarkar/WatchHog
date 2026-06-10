@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/pprof"
 	"sync"
 
 	"watchtower/internal/models"
@@ -79,11 +80,37 @@ func (api *APIServer) handleConfig(writer http.ResponseWriter, request *http.Req
 	http.Error(writer, "Method not allowed", http.StatusMethodNotAllowed)
 }
 
+// handlePprof routes profiling requests securely.
+func (api *APIServer) handlePprof(writer http.ResponseWriter, request *http.Request) {
+	api.mutex.RLock()
+	o := api.orchestrator
+	api.mutex.RUnlock()
+
+	if o == nil || !o.GetConfig().EnableProfiling {
+		http.Error(writer, "Profiling disabled in config", http.StatusForbidden)
+		return
+	}
+
+	switch request.URL.Path {
+	case "/debug/pprof/cmdline":
+		pprof.Cmdline(writer, request)
+	case "/debug/pprof/profile":
+		pprof.Profile(writer, request)
+	case "/debug/pprof/symbol":
+		pprof.Symbol(writer, request)
+	case "/debug/pprof/trace":
+		pprof.Trace(writer, request)
+	default:
+		pprof.Index(writer, request)
+	}
+}
+
 // Start launches the HTTP server strictly on localhost.
 func (api *APIServer) Start(port int) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/metrics", api.handleGetMetrics)
 	mux.HandleFunc("/config", api.handleConfig)
+	mux.HandleFunc("/debug/pprof/", api.handlePprof)
 
 	address := fmt.Sprintf("127.0.0.1:%d", port)
 	return http.ListenAndServe(address, mux)

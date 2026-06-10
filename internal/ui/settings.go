@@ -56,10 +56,11 @@ func saveConfig(config models.Config) tea.Cmd {
 }
 
 type SettingsModel struct {
-	inputs       []textinput.Model
-	slackEnabled bool
-	emailEnabled bool
-	focusIndex   int
+	inputs           []textinput.Model
+	profilingEnabled bool
+	slackEnabled     bool
+	emailEnabled     bool
+	focusIndex       int
 	config       *models.Config
 	status       string
 	width        int
@@ -127,6 +128,8 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 			m.inputs[6].SetValue(fmt.Sprintf("%d", m.config.LogRetentionDays))
 			m.inputs[7].SetValue(fmt.Sprintf("%.0f", m.config.Alerting.Cooldown.Minutes()))
 			
+			m.profilingEnabled = m.config.EnableProfiling
+			
 			m.slackEnabled = m.config.Alerting.Slack.Enabled
 			m.inputs[8].SetValue(m.config.Alerting.Slack.WebhookURL)
 			
@@ -158,19 +161,21 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = 16 // 17 total focusable items (0 to 16)
+				m.focusIndex = 17 // 18 total focusable items (0 to 17)
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > 16 {
+			if m.focusIndex > 17 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
 		case " ":
-			if m.focusIndex == 8 {
+			if m.focusIndex == 7 {
+				m.profilingEnabled = !m.profilingEnabled
+			} else if m.focusIndex == 9 {
 				m.slackEnabled = !m.slackEnabled
-			} else if m.focusIndex == 10 {
+			} else if m.focusIndex == 11 {
 				m.emailEnabled = !m.emailEnabled
 			}
 		case "enter":
@@ -224,6 +229,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.TopK = topK
 				m.config.PollInterval = time.Duration(interval * float64(time.Second))
 				m.config.LogRetentionDays = retentionDays
+				m.config.EnableProfiling = m.profilingEnabled
 				
 				m.config.Alerting.Cooldown = time.Duration(cooldownMins * float64(time.Minute))
 				m.config.Alerting.Slack.WebhookURL = slackUrl
@@ -257,11 +263,15 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
 	
-	// Map focusIndex (0-16) to textinput index (0-14)
+	// Map focusIndex (0-17) to textinput index (0-14)
 	inputFocusMap := map[int]int{
-		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7,
-		9: 8, // index 8 is Slack Toggle
-		11: 9, 12: 10, 13: 11, 14: 12, 15: 13, 16: 14, // index 10 is Email Toggle
+		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6,
+		// 7 is Profiling Toggle
+		8: 7, // index 8 is Alert Cooldown
+		// 9 is Slack Toggle
+		10: 8,
+		// 11 is Email Toggle
+		12: 9, 13: 10, 14: 11, 15: 12, 16: 13, 17: 14,
 	}
 
 	for i := 0; i < len(m.inputs); i++ {
@@ -328,6 +338,7 @@ func (m SettingsModel) View() string {
 	for i := 0; i < 7; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
+	b.WriteString(m.renderToggle("PPROF PROFILING:", m.profilingEnabled, m.focusIndex == 7) + "\n")
 
 	b.WriteString(sectionStyle.Render("ALERTS"))
 	b.WriteString("\n")
@@ -335,12 +346,12 @@ func (m SettingsModel) View() string {
 	
 	b.WriteString(subSectionStyle.Render("SLACK"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 8) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 9) + "\n")
 	b.WriteString(m.inputs[8].View() + "\n")
 
 	b.WriteString(subSectionStyle.Render("EMAIL"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 10) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 11) + "\n")
 	for i := 9; i < 15; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
