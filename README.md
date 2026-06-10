@@ -56,6 +56,7 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 - **Time-Travel Debugging**: Writes a continuous `JSONL` state file. You can replay these logs in the TUI to scrub backward in time and locate resource spikes.
 - **Alert Fatigue Prevention**: Built-in Alert Cooldown engine mutates notifications per category to prevent spam.
 - **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email).
+- **Integrated Profiling**: Exposes robust `net/http/pprof` endpoints (`/debug/pprof/`) for real-time CPU and Memory profiling. It can be toggled dynamically from the UI or via the `--profile` CLI flag.
 
 ## Contributing
 
@@ -68,6 +69,7 @@ Run the daemon in the background to start monitoring your system and enforcing t
 ```bash
 ./watchtower daemon
 ```
+*(To enable live performance profiling, run with the `--profile` flag).*
 
 ### 2. Launch the UI
 In a separate terminal session, launch the dashboard to visualize the daemon's live metrics.
@@ -75,3 +77,9 @@ In a separate terminal session, launch the dashboard to visualize the daemon's l
 ./watchtower ui
 ```
 *Use the `Tab` key to cycle between the Live Dashboard, the Replayer, and Settings.*
+
+### 3. Profiling (Optional)
+If you ever need to inspect Watchtower's own CPU or memory usage, enable profiling in the Settings UI (or start the daemon with `--profile`) and use Go's standard `pprof` tool:
+```bash
+go tool pprof -http=:8080 http://127.0.0.1:9099/debug/pprof/heap
+```
