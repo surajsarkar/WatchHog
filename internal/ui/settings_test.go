@@ -41,15 +41,15 @@ func TestSettingsUpdate(t *testing.T) {
 			name: "ui flow: navigation and boolean toggles",
 			setup: func(m *SettingsModel) {
 				m.slackEnabled = false
-				m.focusIndex = 7 // before slack toggle
+				m.focusIndex = 8 // before slack toggle
 			},
 			msgs: []tea.Msg{
-				tea.KeyMsg{Type: tea.KeyTab},   // focusIndex goes to 8
+				tea.KeyMsg{Type: tea.KeyTab},   // focusIndex goes to 9
 				tea.KeyMsg{Type: tea.KeySpace}, // toggle slack
 			},
 			assertions: func(t *testing.T, m SettingsModel, cmds []tea.Cmd) {
-				if m.focusIndex != 8 {
-					t.Fatalf("expected focusIndex 8, got %d", m.focusIndex)
+				if m.focusIndex != 9 {
+					t.Fatalf("expected focusIndex 9, got %d", m.focusIndex)
 				}
 				if !m.slackEnabled {
 					t.Fatal("expected slackEnabled to be true")

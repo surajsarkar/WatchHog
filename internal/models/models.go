@@ -61,6 +61,7 @@ type Config struct {
 	TopK                      int           `json:"top_k"`
 	PollInterval              time.Duration `json:"poll_interval"`
 	LogRetentionDays          int           `json:"log_retention_days"`
+	EnableProfiling           bool          `json:"enable_profiling"`
 	Alerting                  AlertConfig   `json:"alerting"`
 }
 
