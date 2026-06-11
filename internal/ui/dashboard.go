@@ -506,7 +506,16 @@ func (m DashboardModel) View() string {
 			uptime = uptimeDur.Round(time.Second).String()
 		}
 
-		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
+		cmdLine := m.selectedProcess.Cmdline
+		maxCmdLen := boxWidth - 30 // Leave room for margins and label
+		if maxCmdLen < 10 {
+			maxCmdLen = 10
+		}
+		if len(cmdLine) > maxCmdLen {
+			cmdLine = cmdLine[:maxCmdLen] + "..."
+		}
+
+		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
 			titleStyle.Render("User:"), m.selectedProcess.User,
@@ -517,6 +526,7 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
 			titleStyle.Render("Mem Usage:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
 			titleStyle.Render("Executable:"), exePath,
+			titleStyle.Render("Command:"), cmdLine,
 			titleStyle.Render("Wall Clock (Uptime):"), uptime,
 			titleStyle.Render("CPU Time:"), m.selectedProcess.CPUTimeUser, m.selectedProcess.CPUTimeSystem,
 		)
