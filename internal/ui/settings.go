@@ -356,13 +356,14 @@ func (m SettingsModel) View() string {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
 
-	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render("\n[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
 	status := lipgloss.NewStyle().Foreground(lipgloss.Color("36")).Render("\n" + m.status)
 
-	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), help, status)
+	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), status)
 	formBox := box.Render(content)
 	
-	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox)
+	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).Align(lipgloss.Center).Render("[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
+	
+	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
 	
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 }

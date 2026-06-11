@@ -517,11 +517,16 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("CPU Time:"), m.selectedProcess.CPUTimeUser, m.selectedProcess.CPUTimeSystem,
 		)
 
-		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(2).Render("[Press ESC to return to Dashboard]")
-
-		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info, help)
+		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info)
 		formBox := popupBox.Render(content)
-		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox)
+		
+		helpWidth := m.width - 4
+		if helpWidth < 60 {
+			helpWidth = 60
+		}
+		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(helpWidth).Align(lipgloss.Center).Render("[Press ESC to return to Dashboard]")
+		
+		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
 		
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 	}
@@ -547,8 +552,8 @@ func (m DashboardModel) View() string {
 	// 1. Heading Logo
 	logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
 
-	// 2. Search Bar & Status
-	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s    %s", titleStyle.Render("[ / to search | p to pause | <-/-> scrub ]"), m.searchInput.View(), timeStr))
+	// 2. Search Bar
+	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[/] Search:"), m.searchInput.View()))
 
 	// 3. Process Table
 	tableBox := currentBoxStyle.Width(contentWidth).Render(m.table.View())
@@ -610,8 +615,20 @@ func (m DashboardModel) View() string {
 
 	bottomPanel := lipgloss.JoinHorizontal(lipgloss.Top, hogBox, statBox)
 
+	// 5. Footer (Help & Time)
+	var helpText string
+	if m.searchInput.Focused() {
+		helpText = "[Enter/Down] Apply Filter  •  [ESC] Clear Search  •  [Tab] Change View"
+	} else {
+		helpText = "[Up/Down/j/k] Navigate  •  [Enter] Inspect  •  [/] Search  •  [Tab] Change View  •  [p] Pause  •  [<-/->] Scrub"
+	}
+	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
+	
+	footerText := fmt.Sprintf("%s    %s", help, timeStr)
+	footer := lipgloss.NewStyle().MarginTop(1).Width(contentWidth).Align(lipgloss.Center).Render(footerText)
+
 	// Combine all vertically
-	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, searchBox, tableBox, bottomPanel)
+	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, searchBox, tableBox, bottomPanel, footer)
 
 	// Center the entire layout in the terminal
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
