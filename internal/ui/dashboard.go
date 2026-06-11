@@ -107,6 +107,7 @@ func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
 func NewDashboardModel(replayFile string) DashboardModel {
 	columns := []table.Column{
 		{Title: "PID", Width: 8},
+		{Title: "USER", Width: 12},
 		{Title: "NAME", Width: 30},
 		{Title: "CPU %", Width: 10},
 		{Title: "MEM %", Width: 10},
@@ -185,13 +186,14 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		if contentWidth < 60 {
 			contentWidth = 60
 		}
-		nameWidth := contentWidth - 8 - 10 - 10 - 12 - 12 // Account for other columns and borders
+		nameWidth := contentWidth - 8 - 12 - 10 - 10 - 12 - 15 // Account for other columns and borders
 		if nameWidth < 20 {
 			nameWidth = 20
 		}
 
 		cols := []table.Column{
 			{Title: "PID", Width: 8},
+			{Title: "USER", Width: 12},
 			{Title: "NAME", Width: nameWidth},
 			{Title: "CPU %", Width: 10},
 			{Title: "MEM %", Width: 10},
@@ -404,6 +406,7 @@ func (m DashboardModel) updateTable() DashboardModel {
 
 		rows = append(rows, table.Row{
 			fmt.Sprintf("%d", p.PID),
+			p.User,
 			name,
 			fmt.Sprintf("%.1f", p.CPUPercentage),
 			fmt.Sprintf("%.1f", p.MemPercentage),
@@ -503,9 +506,10 @@ func (m DashboardModel) View() string {
 			uptime = uptimeDur.Round(time.Second).String()
 		}
 
-		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
+		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
+			titleStyle.Render("User:"), m.selectedProcess.User,
 			titleStyle.Render("Parent:"), statStyle.Render(m.selectedParentName), m.selectedProcess.PPID,
 			titleStyle.Render("Children:"), m.selectedChildrenCount,
 			titleStyle.Render("Threads:"), m.selectedProcess.NumThreads,

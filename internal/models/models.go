@@ -8,6 +8,7 @@ type ProcessStats struct {
 	PID           int32   `json:"pid"`
 	PPID          int32   `json:"ppid"`
 	Name          string  `json:"name"`
+	User          string  `json:"user"`
 	Exe           string  `json:"exe"`
 	Cmdline       string  `json:"cmdline"`
 	Status        string  `json:"status"`

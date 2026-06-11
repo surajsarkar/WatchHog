@@ -101,6 +101,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 		newCache[p.Pid] = cachedProc
 
 		processName, _ := cachedProc.Name()
+		user, _ := cachedProc.Username()
 		// Passing 0 uses the delta since the last time we called Percent on this specific cachedProc
 		cpuUsagePercentage, _ := cachedProc.Percent(0) 
 		memoryInformation, _ := cachedProc.MemoryInfo()
@@ -133,6 +134,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 				PID:           cachedProc.Pid,
 				PPID:          ppid,
 				Name:          processName,
+				User:          user,
 				Exe:           exe,
 				Cmdline:       cmdline,
 				Status:        strings.Join(status, ","),
