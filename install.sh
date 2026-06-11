@@ -88,9 +88,28 @@ systemctl daemon-reload
 systemctl enable watchtower
 systemctl restart watchtower
 
+echo "-> Setting up 'wtop' alias..."
+if [ -n "$SUDO_USER" ]; then
+    USER_HOME="/home/$SUDO_USER"
+else
+    USER_HOME="$HOME"
+fi
+
+ALIAS_CMD="alias wtop='watchtower ui'"
+
+for rc_file in "$USER_HOME/.bashrc" "$USER_HOME/.zshrc"; do
+    if [ -f "$rc_file" ]; then
+        if ! grep -q "alias wtop=" "$rc_file"; then
+            echo "" >> "$rc_file"
+            echo "# Watchtower quick access" >> "$rc_file"
+            echo "$ALIAS_CMD" >> "$rc_file"
+        fi
+    fi
+done
+
 echo ""
 echo "========================================"
 echo "    Watchtower Installed Successfully!  "
 echo "========================================"
 echo "-> The daemon is now running in the background."
-echo "-> To view the dashboard, simply type: watchtower ui"
+echo "-> To view the dashboard, simply type: wtop"
