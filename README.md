@@ -41,6 +41,22 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 - **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email).
 - **Integrated Profiling**: Exposes robust `net/http/pprof` endpoints (`/debug/pprof/`) for real-time CPU and Memory profiling. It can be toggled dynamically from the UI or via the `--profile` CLI flag.
 
+## Installation
+
+Watchtower provides an automated installation script that detects your OS/Arch, downloads the latest compiled binary, configures it as a background systemd service, and sets up terminal aliases for immediate use.
+
+Currently, the install script only supports Linux (x86_64 and arm64).
+
+```bash
+curl -sSL https://raw.githubusercontent.com/surajsarkar/watchtower/main/install.sh | sudo bash
+```
+
+Upon successful installation, the daemon will automatically start polling in the background. You can open the live dashboard by simply typing:
+
+```bash
+wtop
+```
+
 ## Advanced Search Engine
 
 The UI includes a highly-robust, stackable query engine built directly into the search bar. This allows you to filter processes using precise bounded constraints. Start typing `@` to trigger the autocomplete suggestion menu. Use the `Up/Down` arrow keys to cycle options, and `Tab` to accept a suggestion.
