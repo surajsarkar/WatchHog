@@ -21,8 +21,8 @@ import (
 )
 
 var (
-	logoStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("62")).Bold(true).Align(lipgloss.Center)
-	boxStyle  = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1)
+	logoStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("62")).Bold(true).Align(lipgloss.Center)
+	boxStyle   = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1)
 	titleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("205")).Bold(true)
 	statStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("36")).Bold(true)
 	popupStyle = lipgloss.NewStyle().
@@ -64,13 +64,13 @@ func fetchLiveMetrics() tea.Msg {
 
 // DashboardModel handles the complex state for the live view
 type DashboardModel struct {
-	table           table.Model
-	searchInput     textinput.Model
-	history         []models.ResourceSnapshot
-	scrubIndex      int
-	isPaused        bool
-	isReplayMode    bool
-	fetchError      error
+	table                 table.Model
+	searchInput           textinput.Model
+	history               []models.ResourceSnapshot
+	scrubIndex            int
+	isPaused              bool
+	isReplayMode          bool
+	fetchError            error
 	showPopup             bool
 	selectedProcess       models.ProcessStats
 	selectedChildrenCount int
@@ -276,7 +276,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 				m = m.updateTable()
 				return m, nil
 			}
-			
+
 			// If there's an active autocomplete suggestion, don't steal tab/down
 			hasSuggestion := m.searchInput.CurrentSuggestion() != ""
 			isNavigatingSuggestion := msg.String() == "tab" || msg.String() == "down" || msg.String() == "up"
@@ -286,7 +286,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 				if msg.String() == "enter" || msg.String() == "tab" || msg.String() == "down" {
 					m.searchInput.Blur()
 					m.table.Focus()
-					
+
 					// If it's down arrow, let it fall through so the table handles the movement
 					if msg.String() != "down" {
 						return m, nil
@@ -305,7 +305,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 							m.selectedProcess = p
 							m.showPopup = true
 							m.table.Blur()
-							
+
 							m.selectedChildrenCount = 0
 							m.selectedParentName = "Unknown/Init"
 							for _, p2 := range snapshot.Processes {
@@ -397,10 +397,10 @@ func (m DashboardModel) updateTable() DashboardModel {
 	// 4. Traverse tree and build table rows
 	var rows []table.Row
 	var traverse func(pid int32, depth int, isLast bool, prefix string)
-	
+
 	traverse = func(pid int32, depth int, isLast bool, prefix string) {
 		p := processMap[pid]
-		
+
 		treeChar := ""
 		if depth > 0 {
 			if isLast {
@@ -446,7 +446,7 @@ func (m DashboardModel) updateTable() DashboardModel {
 	} else if len(rows) > 0 {
 		m.table.SetCursor(len(rows) - 1)
 	}
-	
+
 	return m
 }
 
@@ -454,7 +454,7 @@ func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
 	if filterStr == "" {
 		return true
 	}
-	
+
 	terms := strings.Fields(filterStr)
 	for _, term := range terms {
 		matched := false
@@ -526,7 +526,7 @@ func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
 				matched = true
 			}
 		}
-		
+
 		if !matched {
 			return false // AND logic: if any term fails, the process fails
 		}
@@ -553,11 +553,28 @@ func drawProgressBar(percent float64, width int, color string) string {
 }
 
 func (m DashboardModel) View() string {
-	if m.fetchError != nil {
-		return fmt.Sprintf("\n [!] Error connecting to API: %v\n (Are you sure the daemon is running?)", m.fetchError)
+	if m.fetchError != nil || (len(m.history) == 0 && !m.isReplayMode) {
+		contentWidth := m.width - 4
+		if contentWidth < 60 {
+			contentWidth = 60
+		}
+		logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
+
+		msg := ""
+		if m.fetchError != nil {
+			msg = fmt.Sprintf("\n\n[!] Error connecting to Daemon: %v\n\nIs the Watchtower daemon running in the background?\nRun 'watchtower daemon' to start it.", m.fetchError)
+		} else {
+			msg = "\n\n[~] Waiting for metrics from Daemon..."
+		}
+
+		msgStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("204")).Align(lipgloss.Center).Width(contentWidth)
+		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, msgStyle.Render(msg))
+
+		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 	}
+
 	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
-		return "\n [~] Waiting for metrics..."
+		return "\n [~] Waiting for offline metrics..."
 	}
 
 	snapshot := m.history[m.scrubIndex]
@@ -575,7 +592,7 @@ func (m DashboardModel) View() string {
 		if boxWidth < 60 {
 			boxWidth = 60
 		}
-		
+
 		logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
 
 		boxHeight := m.height - 11
@@ -591,7 +608,7 @@ func (m DashboardModel) View() string {
 			Height(boxHeight)
 
 		title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("PROCESS INSPECTOR")
-		
+
 		uptime := "N/A"
 		if m.selectedProcess.CreateTime > 0 {
 			uptimeDur := time.Since(time.UnixMilli(m.selectedProcess.CreateTime))
@@ -625,15 +642,15 @@ func (m DashboardModel) View() string {
 
 		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info)
 		formBox := popupBox.Render(content)
-		
+
 		helpWidth := m.width - 4
 		if helpWidth < 60 {
 			helpWidth = 60
 		}
 		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(helpWidth).Align(lipgloss.Center).Render("[Press ESC to return to Dashboard]")
-		
+
 		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
-		
+
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 	}
 
@@ -674,7 +691,7 @@ func (m DashboardModel) View() string {
 	if barWidth < 5 {
 		barWidth = 5
 	}
-	
+
 	cpuBar := drawProgressBar(snapshot.TotalCPUPercentage, barWidth, "205")
 	memBar := drawProgressBar(snapshot.TotalMemoryPercentage, barWidth, "36")
 
@@ -704,7 +721,7 @@ func (m DashboardModel) View() string {
 	}
 	for i := 0; i < limit; i++ {
 		p := snapshot.Processes[i]
-		
+
 		// Truncate process name if it's too long for the box
 		name := p.Name
 		maxNameLen := halfWidth - 32
@@ -714,7 +731,7 @@ func (m DashboardModel) View() string {
 		if len(name) > maxNameLen {
 			name = name[:maxNameLen-3] + "..."
 		}
-		
+
 		topHogs += fmt.Sprintf(" %d. %s [%.1f%% C | %.1f%% M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
 	hogBox := currentBoxStyle.Width(halfWidth).Height(10).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
@@ -729,7 +746,7 @@ func (m DashboardModel) View() string {
 		helpText = "[Up/Down/j/k] Navigate  •  [Enter] Inspect  •  [/] Search  •  [Tab] Change View  •  [p] Pause  •  [<-/->] Scrub"
 	}
 	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
-	
+
 	footerText := fmt.Sprintf("%s    %s", help, timeStr)
 	footer := lipgloss.NewStyle().MarginTop(1).Width(contentWidth).Align(lipgloss.Center).Render(footerText)
 
