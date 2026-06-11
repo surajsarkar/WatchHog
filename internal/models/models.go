@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"encoding/json"
+	"os"
+	"time"
+)
 
 // ProcessStats holds metric data for a single process.
 // We use JSON tags here so we can easily serialize this into our JSONL log later.
@@ -63,7 +67,63 @@ type Config struct {
 	PollInterval              time.Duration `json:"poll_interval"`
 	LogRetentionDays          int           `json:"log_retention_days"`
 	EnableProfiling           bool          `json:"enable_profiling"`
+	APIPort                   int           `json:"api_port"`
 	Alerting                  AlertConfig   `json:"alerting"`
+}
+
+func LoadConfig(path string) Config {
+	cfg := Config{
+		CPUThresholdPercentage:    80.0,
+		MemoryThresholdPercentage: 90.0,
+		DiskThresholdPercentage:   90.0,
+		DisksToMonitor:            []string{"/"},
+		TopK:                      5,
+		PollInterval:              2 * time.Second,
+		LogRetentionDays:          7,
+		APIPort:                   9099,
+		Alerting: AlertConfig{
+			Cooldown: 2 * time.Hour,
+		},
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return cfg
+	}
+
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return cfg
+	}
+
+	if cfg.PollInterval <= 0 {
+		cfg.PollInterval = 2 * time.Second
+	}
+	if cfg.TopK <= 0 {
+		cfg.TopK = 5
+	}
+	if cfg.CPUThresholdPercentage <= 0 {
+		cfg.CPUThresholdPercentage = 80.0
+	}
+	if cfg.MemoryThresholdPercentage <= 0 {
+		cfg.MemoryThresholdPercentage = 90.0
+	}
+	if cfg.DiskThresholdPercentage <= 0 {
+		cfg.DiskThresholdPercentage = 90.0
+	}
+	if len(cfg.DisksToMonitor) == 0 {
+		cfg.DisksToMonitor = []string{"/"}
+	}
+	if cfg.Alerting.Cooldown <= 0 {
+		cfg.Alerting.Cooldown = 2 * time.Hour
+	}
+	if cfg.LogRetentionDays <= 0 {
+		cfg.LogRetentionDays = 7
+	}
+	if cfg.APIPort <= 0 {
+		cfg.APIPort = 9099
+	}
+
+	return cfg
 }
 
 type AlertConfig struct {

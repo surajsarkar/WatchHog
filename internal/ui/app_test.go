@@ -40,7 +40,7 @@ func TestAppUpdate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewMainModel("dummy.jsonl")
+			m := NewMainModel(9099, "dummy.jsonl")
 			// Reset fetch errors from dummy read
 			m.dashboard.fetchError = nil
 			m.dashboard.isReplayMode = false

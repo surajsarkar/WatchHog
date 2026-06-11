@@ -99,7 +99,7 @@ func TestDashboardUpdate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewDashboardModel("dummy.jsonl")
+			m := NewDashboardModel(9099, "dummy.jsonl")
 			m.isReplayMode = false
 			m.fetchError = nil
 			m.history = []models.ResourceSnapshot{}

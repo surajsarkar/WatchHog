@@ -2,14 +2,12 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
@@ -40,7 +38,11 @@ func main() {
 		Use:   "ui",
 		Short: "Start the Bubble Tea TUI dashboard",
 		Run: func(cmd *cobra.Command, args []string) {
-			p := tea.NewProgram(ui.NewMainModel(replayFile), tea.WithAltScreen())
+			homeDir, _ := os.UserHomeDir()
+			configPath := filepath.Join(homeDir, ".watchtower", "config.json")
+			config := models.LoadConfig(configPath)
+
+			p := tea.NewProgram(ui.NewMainModel(config.APIPort, replayFile), tea.WithAltScreen())
 			if _, err := p.Run(); err != nil {
 				fmt.Printf("Error starting UI: %v\n", err)
 				os.Exit(1)
@@ -59,59 +61,6 @@ func main() {
 	}
 }
 
-func loadConfig(path string) models.Config {
-	cfg := models.Config{
-		CPUThresholdPercentage:    80.0,
-		MemoryThresholdPercentage: 90.0,
-		DiskThresholdPercentage:   90.0,
-		DisksToMonitor:            []string{"/"},
-		TopK:                      5,
-		PollInterval:              2 * time.Second,
-		LogRetentionDays:          7,
-		Alerting: models.AlertConfig{
-			Cooldown: 2 * time.Hour,
-		},
-	}
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return cfg
-	}
-
-	// Unmarshal merges into the existing struct, so default values are preserved 
-	// for any fields missing from the JSON file.
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return cfg
-	}
-
-	// Double check that no critical values were manually set to 0 in the JSON
-	if cfg.PollInterval <= 0 {
-		cfg.PollInterval = 2 * time.Second
-	}
-	if cfg.TopK <= 0 {
-		cfg.TopK = 5
-	}
-	if cfg.CPUThresholdPercentage <= 0 {
-		cfg.CPUThresholdPercentage = 80.0
-	}
-	if cfg.MemoryThresholdPercentage <= 0 {
-		cfg.MemoryThresholdPercentage = 90.0
-	}
-	if cfg.DiskThresholdPercentage <= 0 {
-		cfg.DiskThresholdPercentage = 90.0
-	}
-	if len(cfg.DisksToMonitor) == 0 {
-		cfg.DisksToMonitor = []string{"/"}
-	}
-	if cfg.Alerting.Cooldown <= 0 {
-		cfg.Alerting.Cooldown = 2 * time.Hour
-	}
-	if cfg.LogRetentionDays <= 0 {
-		cfg.LogRetentionDays = 7
-	}
-
-	return cfg
-}
 
 func runDaemon(cmd *cobra.Command, args []string) {
 	fmt.Println("Starting Watchtower Daemon...")
@@ -142,7 +91,7 @@ func runDaemon(cmd *cobra.Command, args []string) {
 	configPath := filepath.Join(watchtowerDir, "config.json")
 	logFilePath := filepath.Join(watchtowerDir, "history.jsonl")
 
-	config := loadConfig(configPath)
+	config := models.LoadConfig(configPath)
 	if profileFlag {
 		config.EnableProfiling = true
 	}
@@ -165,8 +114,8 @@ func runDaemon(cmd *cobra.Command, args []string) {
 
 	// 5. Initialize Local API Server
 	go func() {
-		fmt.Println("API Server running on http://127.0.0.1:9099")
-		if err := apiServer.Start(9099); err != nil {
+		fmt.Printf("API Server running on http://127.0.0.1:%d\n", config.APIPort)
+		if err := apiServer.Start(config.APIPort); err != nil {
 			log.Fatalf("API Server failed: %v", err)
 		}
 	}()

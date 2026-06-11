@@ -77,7 +77,7 @@ func TestSettingsUpdate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m := NewSettingsModel()
+			m := NewSettingsModel(9099)
 			
 			if tc.setup != nil {
 				tc.setup(&m)
