@@ -129,6 +129,8 @@ func NewDashboardModel(replayFile string) DashboardModel {
 	ti.Placeholder = "Search process by name..."
 	ti.CharLimit = 50
 	ti.Width = 40
+	ti.ShowSuggestions = true
+	ti.SetSuggestions([]string{"@user:", "@cpu:>", "@cpu:<", "@mem:>", "@mem:<", "@mb:>", "@mb:<", "@pid:"})
 
 	m := DashboardModel{
 		table:       t,
@@ -275,14 +277,20 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 				return m, nil
 			}
 			
-			// Navigation or confirmation keys gracefully shift focus back to the table
-			if msg.String() == "enter" || msg.String() == "tab" || msg.String() == "down" {
-				m.searchInput.Blur()
-				m.table.Focus()
-				
-				// If it's down arrow, let it fall through so the table handles the movement
-				if msg.String() != "down" {
-					return m, nil
+			// If there's an active autocomplete suggestion, don't steal tab/down
+			hasSuggestion := m.searchInput.CurrentSuggestion() != ""
+			isNavigatingSuggestion := msg.String() == "tab" || msg.String() == "down" || msg.String() == "up"
+
+			if !(hasSuggestion && isNavigatingSuggestion) {
+				// Navigation or confirmation keys gracefully shift focus back to the table
+				if msg.String() == "enter" || msg.String() == "tab" || msg.String() == "down" {
+					m.searchInput.Blur()
+					m.table.Focus()
+					
+					// If it's down arrow, let it fall through so the table handles the movement
+					if msg.String() != "down" {
+						return m, nil
+					}
 				}
 			}
 		} else if m.table.Focused() {
@@ -349,7 +357,7 @@ func (m DashboardModel) updateTable() DashboardModel {
 	processMap := make(map[int32]*models.ProcessStats)
 	for i := range snapshot.Processes {
 		p := &snapshot.Processes[i]
-		if filter != "" && !strings.Contains(strings.ToLower(p.Name), filter) {
+		if !processMatchesFilter(p, filter) {
 			continue
 		}
 		processMap[p.PID] = p
@@ -440,6 +448,90 @@ func (m DashboardModel) updateTable() DashboardModel {
 	}
 	
 	return m
+}
+
+func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
+	if filterStr == "" {
+		return true
+	}
+	
+	terms := strings.Fields(filterStr)
+	for _, term := range terms {
+		matched := false
+		if strings.HasPrefix(term, "user:") || strings.HasPrefix(term, "@user:") {
+			val := strings.TrimPrefix(term, "user:")
+			val = strings.TrimPrefix(val, "@user:")
+			if strings.Contains(strings.ToLower(p.User), val) {
+				matched = true
+			}
+		} else if strings.HasPrefix(term, "cpu:>") || strings.HasPrefix(term, "@cpu:>") {
+			valStr := strings.TrimPrefix(term, "cpu:>")
+			valStr = strings.TrimPrefix(valStr, "@cpu:>")
+			if val, err := strconv.ParseFloat(valStr, 64); err == nil {
+				if p.CPUPercentage > val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "cpu:<") || strings.HasPrefix(term, "@cpu:<") {
+			valStr := strings.TrimPrefix(term, "cpu:<")
+			valStr = strings.TrimPrefix(valStr, "@cpu:<")
+			if val, err := strconv.ParseFloat(valStr, 64); err == nil {
+				if p.CPUPercentage < val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "mem:>") || strings.HasPrefix(term, "@mem:>") {
+			valStr := strings.TrimPrefix(term, "mem:>")
+			valStr = strings.TrimPrefix(valStr, "@mem:>")
+			if val, err := strconv.ParseFloat(valStr, 64); err == nil {
+				if p.MemPercentage > val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "mem:<") || strings.HasPrefix(term, "@mem:<") {
+			valStr := strings.TrimPrefix(term, "mem:<")
+			valStr = strings.TrimPrefix(valStr, "@mem:<")
+			if val, err := strconv.ParseFloat(valStr, 64); err == nil {
+				if p.MemPercentage < val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "mb:>") || strings.HasPrefix(term, "@mb:>") {
+			valStr := strings.TrimPrefix(term, "mb:>")
+			valStr = strings.TrimPrefix(valStr, "@mb:>")
+			if val, err := strconv.ParseUint(valStr, 10, 64); err == nil {
+				if p.MemBytes/1024/1024 > val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "mb:<") || strings.HasPrefix(term, "@mb:<") {
+			valStr := strings.TrimPrefix(term, "mb:<")
+			valStr = strings.TrimPrefix(valStr, "@mb:<")
+			if val, err := strconv.ParseUint(valStr, 10, 64); err == nil {
+				if p.MemBytes/1024/1024 < val {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "pid:") || strings.HasPrefix(term, "@pid:") {
+			valStr := strings.TrimPrefix(term, "pid:")
+			valStr = strings.TrimPrefix(valStr, "@pid:")
+			if val, err := strconv.Atoi(valStr); err == nil {
+				if int32(val) == p.PID {
+					matched = true
+				}
+			}
+		} else {
+			// Regular text search across Name and User
+			if strings.Contains(strings.ToLower(p.Name), term) || strings.Contains(strings.ToLower(p.User), term) {
+				matched = true
+			}
+		}
+		
+		if !matched {
+			return false // AND logic: if any term fails, the process fails
+		}
+	}
+	return true
 }
 
 func drawProgressBar(percent float64, width int, color string) string {
