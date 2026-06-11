@@ -32,7 +32,7 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 - **Concurrent Polling**: Uses isolated goroutines to read OS metrics via `gopsutil` without blocking the main event loop.
 - **Disk Space Monitoring**: Tracks explicit disk partitions to prevent storage exhaustion.
 - **Hierarchical Process Inspector**: View a unified process tree to identify parent-child relationships and see detailed execution metrics like Uptime, User/Sys CPU Time, and Threads.
-- **Live Search & Filter**: The TUI includes a Vim-friendly search bar to instantly isolate target processes and workers.
+- **Advanced Query Engine**: The TUI includes a powerful search bar with a built-in query language. Stack filters like `@cpu:>10 @mem:<50 @user:root` with instant autocomplete to isolate exact processes in milliseconds.
 - **Dynamic Hot-Swapping**: Update thresholds, notification cooldowns, and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
 - **Persistent State**: Configurations and logs are cleanly stored in `~/.watchtower/`.
 - **Log Rotation & GC**: Historical JSONL logs are automatically capped at 5MB, rotated, and cleaned up by a Garbage Collector after a configurable retention period.
@@ -40,6 +40,23 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 - **Alert Fatigue Prevention**: Built-in Alert Cooldown engine mutates notifications per category to prevent spam.
 - **Pluggable Notifications**: Go Interfaces make it trivial to drop in new alert methods (Slack, Email).
 - **Integrated Profiling**: Exposes robust `net/http/pprof` endpoints (`/debug/pprof/`) for real-time CPU and Memory profiling. It can be toggled dynamically from the UI or via the `--profile` CLI flag.
+
+## Advanced Search Engine
+
+The UI includes a highly-robust, stackable query engine built directly into the search bar. This allows you to filter processes using precise bounded constraints. Start typing `@` to trigger the autocomplete suggestion menu. Use the `Up/Down` arrow keys to cycle options, and `Tab` to accept a suggestion.
+
+### Supported Operators
+- `@user:` — Filter by process owner (e.g. `@user:root`)
+- `@cpu:>` / `@cpu:<` — Filter by CPU percentage (e.g. `@cpu:>10 @cpu:<50`)
+- `@mem:>` / `@mem:<` — Filter by Memory percentage (e.g. `@mem:>5.5`)
+- `@mb:>` / `@mb:<` — Filter by resident RAM in Megabytes (e.g. `@mb:>500`)
+- `@pid:` — Jump to an exact Process ID (e.g. `@pid:1234`)
+
+### Stacking Constraints
+The query engine applies implicit AND logic across space-separated terms. You can instantly isolate heavy-hitting anomalies by chaining them:
+`@user:root @cpu:>10 @mb:>1000`
+
+*Note: Entering standard text without an `@` prefix will default to a fuzzy substring match across both the `Name` and `User` columns.*
 
 ## Contributing
 

@@ -126,7 +126,7 @@ func NewDashboardModel(replayFile string) DashboardModel {
 	t.SetStyles(s)
 
 	ti := textinput.New()
-	ti.Placeholder = "Search process by name..."
+	ti.Placeholder = "Search Name, or type @ to filter..."
 	ti.CharLimit = 50
 	ti.Width = 40
 	ti.ShowSuggestions = true
