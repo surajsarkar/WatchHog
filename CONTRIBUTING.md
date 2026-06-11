@@ -97,6 +97,41 @@ graph TD
 4. **Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to test your changes.
 5. **Submit a PR**: Create a pull request with a detailed description of your changes.
 
+### Commit Message Guidelines
+
+We follow the [Conventional Commits](https://www.conventionalcommits.org/) standard. A well-structured commit message helps automate release notes and makes the git history readable.
+
+**Format:**
+```text
+<type>(<scope>): <subject>
+
+<body>
+```
+
+**Types:**
+- `feat`: A new feature
+- `fix`: A bug fix
+- `docs`: Documentation only changes
+- `style`: Changes that do not affect the meaning of the code (white-space, formatting, etc)
+- `refactor`: A code change that neither fixes a bug nor adds a feature
+- `perf`: A code change that improves performance
+- `test`: Adding missing tests or correcting existing tests
+- `chore`: Changes to the build process or auxiliary tools and libraries
+
+**Scopes (optional but recommended):**
+- `ui`: Changes specifically impacting the Bubble Tea TUI
+- `daemon`: Changes impacting the background orchestrator or metrics polling
+- `api`: Changes to the internal HTTP server
+- `notifiers`: Changes to Slack, Email, or Console alerting
+
+**Example:**
+```text
+feat(ui): add time-travel pause functionality
+
+- Add 'p' keybinding to pause live metric polling
+- Add red border indicator when time-travel is active
+```
+
 ### Adding New Features
 - **Notifiers**: To add a new notification plugin (e.g., PagerDuty, Discord), implement the `Notifier` interface in `internal/notifiers/`.
 - **Metrics**: To capture new system metrics, update the `ResourceSnapshot` struct in `internal/models/models.go` and the polling logic in `internal/metrics/producer.go`.
