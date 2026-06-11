@@ -117,3 +117,59 @@ func TestDashboardUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestProcessMatchesFilter(t *testing.T) {
+	// Tests the Advanced Search Engine operators and implicit AND stacking logic
+	p := &models.ProcessStats{
+		Name:          "chrome",
+		User:          "root",
+		PID:           1234,
+		CPUPercentage: 45.5,
+		MemPercentage: 12.0,
+		MemBytes:      500 * 1024 * 1024, // 500 MB
+	}
+
+	tests := []struct {
+		name     string
+		filter   string
+		expected bool
+	}{
+		{"empty filter", "", true},
+		{"fuzzy name match", "chrom", true},
+		{"fuzzy name mismatch", "firefox", false},
+		{"fuzzy user match", "roo", true},
+		
+		{"exact user match", "@user:root", true},
+		{"exact user mismatch", "@user:suraj", false},
+		
+		{"cpu greater true", "@cpu:>40", true},
+		{"cpu greater false", "@cpu:>50", false},
+		{"cpu less true", "@cpu:<50", true},
+		{"cpu less false", "@cpu:<40", false},
+		
+		{"mem greater true", "@mem:>10", true},
+		{"mem greater false", "@mem:>20", false},
+		{"mem less true", "@mem:<15", true},
+		{"mem less false", "@mem:<10", false},
+		
+		{"mb greater true", "@mb:>400", true},
+		{"mb greater false", "@mb:>600", false},
+		{"mb less true", "@mb:<600", true},
+		{"mb less false", "@mb:<400", false},
+		
+		{"exact pid match", "@pid:1234", true},
+		{"exact pid mismatch", "@pid:999", false},
+		
+		{"stacking AND logic true", "@user:root @cpu:>40 chrom", true},
+		{"stacking AND logic false", "@user:root @cpu:>50 chrom", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := processMatchesFilter(p, tt.filter)
+			if result != tt.expected {
+				t.Errorf("filter '%s' expected %v, got %v", tt.filter, tt.expected, result)
+			}
+		})
+	}
+}
