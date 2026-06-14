@@ -18,13 +18,15 @@ type MainModel struct {
 	currentView activeView
 	dashboard   DashboardModel
 	settings    SettingsModel
+	apiPort     int
 }
 
-func NewMainModel(replayFile string) MainModel {
+func NewMainModel(apiPort int, replayFile string) MainModel {
 	return MainModel{
 		currentView: viewLiveDashboard,
-		dashboard:   NewDashboardModel(replayFile),
-		settings:    NewSettingsModel(),
+		dashboard:   NewDashboardModel(apiPort, replayFile),
+		settings:    NewSettingsModel(apiPort),
+		apiPort:     apiPort,
 	}
 }
 
@@ -37,7 +39,7 @@ func tickCommand() tea.Cmd {
 }
 
 func (model MainModel) Init() tea.Cmd {
-	return tea.Batch(fetchLiveMetrics, tickCommand(), model.settings.Init())
+	return tea.Batch(fetchLiveMetricsCmd(model.apiPort), tickCommand(), model.settings.Init())
 }
 
 func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
@@ -79,7 +81,7 @@ func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tickMsg:
-		cmds = append(cmds, tea.Batch(fetchLiveMetrics, tickCommand()))
+		cmds = append(cmds, tea.Batch(fetchLiveMetricsCmd(model.apiPort), tickCommand()))
 	}
 
 	// Route interactive messages (keys, blinks, clicks) down to the active sub-model

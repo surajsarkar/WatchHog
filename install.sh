@@ -57,6 +57,40 @@ chmod +x "$BIN_DIR/$BINARY"
 
 rm -rf "$TMP_DIR"
 
+echo "-> Checking default API port (9099)..."
+API_PORT=9099
+if ss -tln | grep -q ":9099 "; then
+    echo "Warning: Port 9099 is already in use by another application."
+    read -p "Please enter a custom port for Watchtower API: " API_PORT
+fi
+
+if [ -n "$SUDO_USER" ]; then
+    USER_HOME="/home/$SUDO_USER"
+else
+    USER_HOME="$HOME"
+fi
+
+WATCHTOWER_DIR="$USER_HOME/.watchtower"
+mkdir -p "$WATCHTOWER_DIR"
+
+if [ "$API_PORT" != "9099" ]; then
+    echo "-> Configuring Watchtower to use port $API_PORT..."
+    # Simple JSON update, creating file if it doesn't exist
+    if [ ! -f "$WATCHTOWER_DIR/config.json" ]; then
+        echo "{\"api_port\": $API_PORT}" > "$WATCHTOWER_DIR/config.json"
+    else
+        # Very basic sed to replace or append api_port
+        if grep -q '"api_port"' "$WATCHTOWER_DIR/config.json"; then
+            sed -i "s/\"api_port\": [0-9]*/\"api_port\": $API_PORT/" "$WATCHTOWER_DIR/config.json"
+        else
+            sed -i "s/^{/{\n  \"api_port\": $API_PORT,/" "$WATCHTOWER_DIR/config.json"
+        fi
+    fi
+fi
+if [ -n "$SUDO_USER" ]; then
+    chown -R "$SUDO_USER:$SUDO_USER" "$WATCHTOWER_DIR"
+fi
+
 echo "-> Installing systemd service..."
 
 cat <<EOF > "$SYSTEMD_DIR/watchtower.service"
@@ -89,11 +123,6 @@ systemctl enable watchtower
 systemctl restart watchtower
 
 echo "-> Setting up 'wtop' alias..."
-if [ -n "$SUDO_USER" ]; then
-    USER_HOME="/home/$SUDO_USER"
-else
-    USER_HOME="$HOME"
-fi
 
 ALIAS_CMD="alias wtop='watchtower ui'"
 

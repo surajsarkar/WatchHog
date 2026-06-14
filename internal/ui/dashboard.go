@@ -47,19 +47,21 @@ type metricsReceivedMsg struct {
 
 var httpClient = &http.Client{Timeout: 2 * time.Second}
 
-func fetchLiveMetrics() tea.Msg {
-	response, err := httpClient.Get("http://127.0.0.1:9099/metrics")
-	if err != nil {
-		return metricsReceivedMsg{err: err}
-	}
-	defer response.Body.Close()
+func fetchLiveMetricsCmd(apiPort int) tea.Cmd {
+	return func() tea.Msg {
+		response, err := httpClient.Get(fmt.Sprintf("http://127.0.0.1:%d/metrics", apiPort))
+		if err != nil {
+			return metricsReceivedMsg{err: err}
+		}
+		defer response.Body.Close()
 
-	var snapshot models.ResourceSnapshot
-	if err := gob.NewDecoder(response.Body).Decode(&snapshot); err != nil {
-		return metricsReceivedMsg{err: err}
-	}
+		var snapshot models.ResourceSnapshot
+		if err := gob.NewDecoder(response.Body).Decode(&snapshot); err != nil {
+			return metricsReceivedMsg{err: err}
+		}
 
-	return metricsReceivedMsg{snapshot: snapshot}
+		return metricsReceivedMsg{snapshot: snapshot}
+	}
 }
 
 // DashboardModel handles the complex state for the live view
@@ -70,13 +72,14 @@ type DashboardModel struct {
 	scrubIndex            int
 	isPaused              bool
 	isReplayMode          bool
+	width                 int
+	height                int
 	fetchError            error
 	showPopup             bool
 	selectedProcess       models.ProcessStats
-	selectedChildrenCount int
 	selectedParentName    string
-	width                 int
-	height                int
+	selectedChildrenCount int
+	apiPort               int
 }
 
 func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
@@ -104,7 +107,7 @@ func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
 	return history
 }
 
-func NewDashboardModel(replayFile string) DashboardModel {
+func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 	columns := []table.Column{
 		{Title: "PID", Width: 8},
 		{Title: "USER", Width: 12},
@@ -133,14 +136,15 @@ func NewDashboardModel(replayFile string) DashboardModel {
 	ti.SetSuggestions([]string{"@user:", "@cpu:>", "@cpu:<", "@mem:>", "@mem:<", "@mb:>", "@mb:<", "@pid:"})
 
 	m := DashboardModel{
-		table:       t,
-		searchInput: ti,
-		width:       100,
-		height:      40,
+		table:        t,
+		searchInput:  ti,
+		width:        100,
+		height:       40,
+		isReplayMode: replayFile != "",
+		apiPort:      apiPort,
 	}
 
 	if replayFile != "" {
-		m.isReplayMode = true
 		m.isPaused = true
 		m.history = parseJSONLLastN(replayFile, 0)
 		if len(m.history) > 0 {

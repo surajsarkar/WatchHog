@@ -25,25 +25,27 @@ type configSavedMsg struct {
 	err error
 }
 
-func fetchConfig() tea.Msg {
-	client := http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:9099/config")
-	if err != nil {
-		return configReceivedMsg{err: err}
-	}
-	defer resp.Body.Close()
+func fetchConfigCmd(apiPort int) tea.Cmd {
+	return func() tea.Msg {
+		client := http.Client{Timeout: 2 * time.Second}
+		resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/config", apiPort))
+		if err != nil {
+			return configReceivedMsg{err: err}
+		}
+		defer resp.Body.Close()
 
-	var config models.Config
-	if err := json.NewDecoder(resp.Body).Decode(&config); err != nil {
-		return configReceivedMsg{err: err}
+		var config models.Config
+		if err := json.NewDecoder(resp.Body).Decode(&config); err != nil {
+			return configReceivedMsg{err: err}
+		}
+		return configReceivedMsg{config: config}
 	}
-	return configReceivedMsg{config: config}
 }
 
-func saveConfig(config models.Config) tea.Cmd {
+func saveConfig(apiPort int, config models.Config) tea.Cmd {
 	return func() tea.Msg {
 		data, _ := json.Marshal(config)
-		resp, err := http.Post("http://127.0.0.1:9099/config", "application/json", bytes.NewBuffer(data))
+		resp, err := http.Post(fmt.Sprintf("http://127.0.0.1:%d/config", apiPort), "application/json", bytes.NewBuffer(data))
 		if err != nil {
 			return configSavedMsg{err: err}
 		}
@@ -61,15 +63,21 @@ type SettingsModel struct {
 	slackEnabled     bool
 	emailEnabled     bool
 	focusIndex       int
-	config       *models.Config
-	status       string
-	width        int
-	height       int
+	config           *models.Config
+	status           string
+	width            int
+	height           int
+	apiPort          int
 }
 
-func NewSettingsModel() SettingsModel {
+func NewSettingsModel(apiPort int) SettingsModel {
 	m := SettingsModel{
-		inputs: make([]textinput.Model, 15),
+		inputs:           make([]textinput.Model, 15),
+		focusIndex:       0,
+		profilingEnabled: false,
+		slackEnabled:     false,
+		emailEnabled:     false,
+		apiPort:          apiPort,
 	}
 
 	var t textinput.Model
@@ -104,7 +112,7 @@ func NewSettingsModel() SettingsModel {
 }
 
 func (m SettingsModel) Init() tea.Cmd {
-	return fetchConfig
+	return fetchConfigCmd(m.apiPort)
 }
 
 func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
@@ -244,7 +252,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.Alerting.Email.Enabled = m.emailEnabled
 				
 				m.status = "Saving configuration..."
-				cmds = append(cmds, saveConfig(*m.config))
+				return m, saveConfig(m.apiPort, *m.config)
 			}
 		}
 	}
