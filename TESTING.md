@@ -55,3 +55,15 @@ We **do not** use third-party assertion libraries like `testify`. We keep the de
 - All PRs are gated by automated GitHub Actions.
 - Your code must compile cleanly and pass the `go test ./... -race` suite.
 - If your PR introduces a new feature or endpoint, you must maintain the existing test coverage baseline. PRs that drop overall project coverage will be rejected.
+
+## End-to-End Metrics Validation
+Because Watchtower is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`).
+We provide an automated "Shadow Benchmarking" script in `e2e_tests/validator/main.go`.
+
+### Running the E2E Validator
+1. Start the Watchtower daemon: `go run cmd/watchtower/main.go daemon`
+2. Run the validator: `go run e2e_tests/validator/main.go`
+
+The validator will indefinitely poll `/api/status` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), the script outputs a raw context dump (containing full `free` and `cat /proc/stat` states) to `discrepancy_dumps/` to help you perfectly trace the mathematical drift.
+
+**Mandatory:** Any PR that modifies logic inside `internal/metrics/producer.go` must be accompanied by proof of a clean run of the E2E validator for at least 10 minutes.

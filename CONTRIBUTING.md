@@ -94,8 +94,10 @@ graph TD
 1. **Fork and Clone**: Fork the repository and clone it to your local machine.
 2. **Setup**: Run `go mod tidy` to ensure all dependencies are installed.
 3. **Build**: Run `go build -o watchtower ./cmd/watchtower` to compile the binary.
-4. **Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to test your changes.
-5. **Submit a PR**: Create a pull request with a detailed description of your changes.
+4. **Unit Tests**: Run the unit test suite via `go test ./... -v -race`.
+5. **E2E Metrics Validation**: If modifying metric logic, run the continuous E2E validator (`go run e2e_tests/validator/main.go`) to ensure parity with native Linux commands. See `TESTING.md` for details.
+6. **Manual Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to visually test your changes.
+7. **Submit a PR**: Create a pull request with a detailed description of your changes.
 
 ### Commit Message Guidelines
 
