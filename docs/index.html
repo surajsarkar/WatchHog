@@ -3,85 +3,180 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Watchtower | Premium System Monitor</title>
-    <meta name="description" content="Watchtower is a highly concurrent, low-overhead system monitor and alerting daemon built in Go. Catch rogue processes and memory leaks with time-travel debugging.">
+    <title>Watchtower | Low-Overhead Server Monitor & Alerting Daemon</title>
+    <meta name="description" content="Watchtower is a highly concurrent, low-overhead server monitoring and alerting daemon built in Go. Catch rogue processes with time-travel debugging and TUI dashboards.">
+    <meta name="keywords" content="Watchtower, server monitor, daemon, Go, alerting, time-travel debugging, TUI, system monitoring, process tree, open source">
+    <meta name="robots" content="index, follow">
+    <meta name="author" content="Suraj Sarkar">
+    
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://surajsarkar.github.io/watchtower/">
+    <meta property="og:title" content="Watchtower | Low-Overhead Server Monitor & Alerting Daemon">
+    <meta property="og:description" content="Watchtower is a highly concurrent, low-overhead server monitoring and alerting daemon built in Go. Catch rogue processes with time-travel debugging.">
+    
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="https://surajsarkar.github.io/watchtower/">
+    <meta property="twitter:title" content="Watchtower | Low-Overhead Server Monitor & Alerting Daemon">
+    <meta property="twitter:description" content="Watchtower is a highly concurrent, low-overhead server monitoring and alerting daemon built in Go. Catch rogue processes with time-travel debugging.">
+    
+    <link rel="canonical" href="https://surajsarkar.github.io/watchtower/">
     <link rel="stylesheet" href="styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-    <div class="glow-bg"></div>
-    <header>
-        <div class="nav-container">
-            <div class="logo">WATCHTOWER</div>
-            <a href="https://github.com/surajsarkar/watchtower" class="btn-github" target="_blank" rel="noopener noreferrer">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
-                View on GitHub
-            </a>
+    <!-- Loading Screen -->
+    <div id="loader" class="loader-wrapper">
+        <div class="loader-content">
+            <pre class="loader-ascii">
+    ┌                               ┐
+     Booting Watchtower Daemon...   
+    <span class="loader-bar">[██████████░░░░░░░░░░░░░░░]</span>
+    └                               ┘
+            </pre>
         </div>
-    </header>
+    </div>
+
+    <div class="scanlines"></div>
+    <div class="glow-bg"></div>
+
+
 
     <main>
         <section class="hero">
-            <h1 class="hero-title">Never blind guess what crashed<br><span class="gradient-text">your servers again.</span></h1>
-            <p class="hero-subtitle">A low-overhead, highly concurrent system monitor and alerting daemon built in Go. Catch rogue processes with true time-travel debugging.</p>
+            <div class="hero-ascii-wrapper">
+                <pre class="hero-ascii-art">
+██     ██  █████  ████████  ██████ ██   ██ ████████  ██████  ██     ██ ███████ ██████  
+██     ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██     ██ ██      ██   ██ 
+██  █  ██ ███████    ██    ██      ███████    ██    ██    ██ ██  █  ██ █████   ██████  
+██ ███ ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██ ███ ██ ██      ██   ██ 
+ ███ ███  ██   ██    ██     ██████ ██   ██    ██     ██████   ███ ███  ███████ ██   ██ 
+                </pre>
+            </div>
+            
+            <h1 class="hero-title">> Never blind guess what crashed<br>> <span class="gradient-text">your servers again.</span><span class="cursor">_</span></h1>
+            <p class="hero-subtitle">A low-overhead, highly concurrent system monitor and alerting daemon built in Go. Catch rogue processes with true time-travel debugging. 100% private with absolutely zero telemetry.</p>
             
             <div class="terminal-container">
                 <div class="terminal-header">
-                    <div class="terminal-controls">
-                        <span class="dot red"></span>
-                        <span class="dot yellow"></span>
-                        <span class="dot green"></span>
-                    </div>
-                    <span class="terminal-title">install.sh</span>
+                    <span class="terminal-title">watchtower@server: ~/install</span>
                 </div>
                 <div class="terminal-body">
                     <div class="command-line">
-                        <span class="prompt">~ ❯</span>
+                        <span class="prompt">root@server:~#</span>
                         <span class="command">curl -sSL https://raw.githubusercontent.com/surajsarkar/watchtower/main/install.sh | sudo bash</span>
                         <button class="copy-btn" id="copyBtn" title="Copy to clipboard">
-                            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            [ COPY ]
                         </button>
                     </div>
                 </div>
+            </div>
+            
+            <div class="hero-actions">
+                <a href="https://github.com/surajsarkar/watchtower" class="btn-github" target="_blank" rel="noopener noreferrer">
+                    <svg height="20" viewBox="0 0 16 16" width="20" fill="currentColor" style="vertical-align: middle;">
+                        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+                    </svg>
+                    [ VIEW_ON_GITHUB ]
+                </a>
             </div>
         </section>
 
         <section class="features" id="features-grid">
             <div class="feature-card">
-                <div class="feature-icon">🛡️</div>
-                <h3>Decoupled Daemon</h3>
-                <p>Runs headlessly in the background. If the UI crashes or is closed, the monitoring and alerting engine never skips a beat.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ 🛡️ ]</div>
+                    <h2 class="feature-title">Decoupled Daemon</h2>
+                    <p>Runs headlessly in the background. If the UI crashes or is closed, the monitoring and alerting engine never skips a beat.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
             </div>
+
             <div class="feature-card">
-                <div class="feature-icon">⏱️</div>
-                <h3>Time-Travel Debugging</h3>
-                <p>Scrub backward in time through rotated JSONL logs. Uncover exactly what spiked your memory at 3 AM before the server OOM'd.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ ⏱️ ]</div>
+                    <h2 class="feature-title">Time-Travel Debugging</h2>
+                    <p>Scrub backward in time through rotated JSONL logs. Uncover exactly what spiked your memory at 3 AM before the server OOM'd.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
             </div>
+
             <div class="feature-card">
-                <div class="feature-icon">⚡</div>
-                <h3>Hot-Swapping</h3>
-                <p>Update thresholds, disk targets, and alert cooldowns live via the TUI—applied instantly without dropping a single tick.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ ⚡ ]</div>
+                    <h2 class="feature-title">Hot-Swapping</h2>
+                    <p>Update thresholds, disk targets, and alert cooldowns live via the TUI—applied instantly without dropping a single tick.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
             </div>
+
             <div class="feature-card">
-                <div class="feature-icon">🔔</div>
-                <h3>Alert Fatigue Engine</h3>
-                <p>A built-in cooldown engine prevents notification spam per-category. Native Slack and Email integrations supported out of the box.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ 🔔 ]</div>
+                    <h2 class="feature-title">Alert Fatigue Engine</h2>
+                    <p>A built-in cooldown engine prevents notification spam per-category. Native Slack and Email integrations supported out of the box.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
             </div>
+
             <div class="feature-card">
-                <div class="feature-icon">🗂️</div>
-                <h3>Process Inspector</h3>
-                <p>Explore a recursive hierarchical process tree. Track down exactly which child worker process is hogging your IO or CPU.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ 🗂️ ]</div>
+                    <h2 class="feature-title">Process Inspector</h2>
+                    <p>Explore a recursive hierarchical process tree. Track down exactly which child worker process is hogging your IO or CPU.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
             </div>
+
             <div class="feature-card">
-                <div class="feature-icon">🧹</div>
-                <h3>Garbage Collector</h3>
-                <p>A self-managing file rotator securely bounds disk usage and cleans up historical logs automatically based on retention policies.</p>
+                <div class="card-border-top">┌──────────────────────────────────┐</div>
+                <div class="card-content">
+                    <div class="feature-icon">[ 🧹 ]</div>
+                    <h2 class="feature-title">Garbage Collector</h2>
+                    <p>A self-managing file rotator securely bounds disk usage and cleans up historical logs automatically based on retention policies.</p>
+                </div>
+                <div class="card-border-bottom">└──────────────────────────────────┘</div>
+            </div>
+        </section>
+
+        <section class="ascii-demo">
+            <div class="ascii-demo-inner">
+                <pre class="demo-animation" id="demoAnimation">
++--------------------------------------------------+
+| SYSTEM STATUS: ONLINE                            |
+| UPTIME: 24d 14h 3m                               |
+| CPU: [||||||||||||||        ] 60%                |
+| MEM: [||||||||||||||||||    ] 85%  ! WARNING     |
+| DSK: [||||||                ] 30%                |
++--------------------------------------------------+
+| PROCESS TREE:                                    |
+| ├─ systemd (1)                                   |
+| │  ├─ watchtower (904) - 450MB / 10% CPU         |
+| │  └─ rogue_script.sh (1204) - 4GB / 99% CPU  <--|
++--------------------------------------------------+
+                </pre>
             </div>
         </section>
     </main>
 
     <footer>
+        <div class="footer-ascii-wrapper">
+            <pre class="footer-ascii-art">
+██████  ██████   ██████  ██     ██ ███    ██ ██ ███████ 
+██   ██ ██   ██ ██    ██ ██     ██ ████   ██ ██ ██      
+██████  ██████  ██    ██ ██  █  ██ ██ ██  ██ ██ █████   
+██   ██ ██   ██ ██    ██ ██ ███ ██ ██  ██ ██ ██ ██      
+██████  ██   ██  ██████   ███ ███  ██   ████ ██ ███████ 
+            </pre>
+        </div>
         <p>&copy; 2026 Suraj Sarkar. Released under the MIT License.</p>
+        <p class="footer-sub">>> EOF</p>
     </footer>
 
     <script>
@@ -90,17 +185,56 @@
             const code = "curl -sSL https://raw.githubusercontent.com/surajsarkar/watchtower/main/install.sh | sudo bash";
             navigator.clipboard.writeText(code).then(() => {
                 const btn = document.getElementById('copyBtn');
-                const originalHtml = btn.innerHTML;
-                btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" stroke="#4ade80" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-                btn.style.color = "#4ade80";
+                btn.innerText = '[ COPIED! ]';
+                btn.style.color = "var(--primary)";
                 setTimeout(() => {
-                    btn.innerHTML = originalHtml;
+                    btn.innerText = '[ COPY ]';
                     btn.style.color = "";
                 }, 2000);
             });
         });
 
-        // Mouse tracking for glassmorphism hover effect
+        // Simple typing effect for hero title
+        const titleSpan = document.querySelector('.gradient-text');
+        const text = titleSpan.innerText;
+        titleSpan.innerText = '';
+        let i = 0;
+        function typeWriter() {
+            if (i < text.length) {
+                titleSpan.innerHTML += text.charAt(i);
+                i++;
+                setTimeout(typeWriter, 50);
+            }
+        }
+        setTimeout(typeWriter, 1000);
+        
+        // Simple blinking cursor
+        setInterval(() => {
+            const cursor = document.querySelector('.cursor');
+            cursor.style.opacity = cursor.style.opacity === '0' ? '1' : '0';
+        }, 500);
+
+        // Loading Screen Animation
+        window.addEventListener('load', () => {
+            const loaderBar = document.querySelector('.loader-bar');
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += 1;
+                const filled = '█'.repeat(Math.min(25, Math.floor(progress / 4)));
+                const empty = '░'.repeat(Math.max(0, 25 - Math.floor(progress / 4)));
+                loaderBar.innerText = `[${filled}${empty}]`;
+                
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        document.getElementById('loader').classList.add('fade-out');
+                        document.body.classList.add('loaded');
+                    }, 400);
+                }
+            }, 10);
+        });
+
+        // Mouse tracking for feature cards (modern micro-interaction)
         document.getElementById('features-grid').onmousemove = e => {
             for(const card of document.getElementsByClassName("feature-card")) {
                 const rect = card.getBoundingClientRect(),
