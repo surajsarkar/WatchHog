@@ -57,9 +57,9 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 	virtualMemoryInfo, err := mem.VirtualMemory()
 	var totalInstalledMemory uint64
 	if err == nil {
-		systemSnapshot.TotalMemoryBytes = virtualMemoryInfo.Used
-		systemSnapshot.TotalMemoryPercentage = virtualMemoryInfo.UsedPercent
 		totalInstalledMemory = virtualMemoryInfo.Total
+		systemSnapshot.TotalMemoryBytes = virtualMemoryInfo.Total - virtualMemoryInfo.Available
+		systemSnapshot.TotalMemoryPercentage = float64(systemSnapshot.TotalMemoryBytes) / float64(virtualMemoryInfo.Total) * 100.0
 	}
 
 	cpuUsagePercentages, err := cpu.Percent(0, false)
