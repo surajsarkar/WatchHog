@@ -16,6 +16,10 @@ Watchtower is a highly concurrent, low-overhead system monitor and alerting daem
 
 Unlike traditional monitors that only provide dashboards, Watchtower includes an alerting engine and a structured historical log designed for "time-travel" debugging—allowing you to see exactly which process crashed your server at 3:00 AM.
 
+<p align="center">
+  <img src="./reviews.svg" alt="Reviews Carousel" width="100%">
+</p>
+
 ## Table of Contents
 - [The Origin Story](#the-origin-story)
 - [Features](#features)
