@@ -193,9 +193,14 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			tableWidth = 60
 		}
 
-		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 15 // Account for other columns and borders
-		if nameWidth < 20 {
-			nameWidth = 20
+		// Table overhead: 6 columns = 5 separators + 2 borders = 7 chars
+		// Each column has left/right padding (6 * 2 = 12 chars)
+		// Total table overhead = 19 chars
+		// Box overhead: 2 border + 2 padding = 4 chars
+		// Total horizontal overhead = 23 chars
+		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 23 
+		if nameWidth < 10 {
+			nameWidth = 10
 		}
 
 		cols := []table.Column{
@@ -788,7 +793,7 @@ func (m DashboardModel) View() string {
 	sidebarBox := currentBoxStyle.Width(sidebarWidth).Height(m.table.Height() + 2).Render(sidebarContent)
 
 	// 3. Process Table (Fill the exact remaining width so it aligns perfectly with searchBox)
-	tableBox := currentBoxStyle.Width(contentWidth - sidebarWidth).Render(m.table.View())
+	tableBox := currentBoxStyle.Width(contentWidth - sidebarWidth - 2).Render(m.table.View())
 
 	// 4. Middle Panel (Join Sidebar + Table)
 	middlePanel := lipgloss.JoinHorizontal(lipgloss.Top, sidebarBox, tableBox)
