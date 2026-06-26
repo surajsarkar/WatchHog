@@ -48,6 +48,18 @@ type metricsReceivedMsg struct {
 
 var httpClient = &http.Client{Timeout: 2 * time.Second}
 
+
+func formatBytes(bytes float64) string {
+	if bytes < 1024 {
+		return fmt.Sprintf("%.0f B", bytes)
+	} else if bytes < 1024*1024 {
+		return fmt.Sprintf("%.1f KB", bytes/1024)
+	} else if bytes < 1024*1024*1024 {
+		return fmt.Sprintf("%.1f MB", bytes/(1024*1024))
+	}
+	return fmt.Sprintf("%.2f GB", bytes/(1024*1024*1024))
+}
+
 func fetchLiveMetricsCmd(apiPort int) tea.Cmd {
 	return func() tea.Msg {
 		response, err := httpClient.Get(fmt.Sprintf("http://127.0.0.1:%d/metrics", apiPort))
@@ -116,6 +128,7 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 		{Title: "CPU %", Width: 10},
 		{Title: "MEM %", Width: 10},
 		{Title: "MEM (MB)", Width: 12},
+		{Title: "SOCKETS", Width: 9},
 	}
 
 	t := table.New(
@@ -193,12 +206,12 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			tableWidth = 60
 		}
 
-		// Table overhead: 6 columns = 5 separators + 2 borders = 7 chars
-		// Each column has left/right padding (6 * 2 = 12 chars)
-		// Total table overhead = 19 chars
+		// Table overhead: 7 columns = 6 separators + 2 borders = 8 chars
+		// Each column has left/right padding (7 * 2 = 14 chars)
+		// Total table overhead = 22 chars
 		// Box overhead: 2 border + 2 padding = 4 chars
-		// Total horizontal overhead = 23 chars
-		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 23 
+		// Total horizontal overhead = 26 chars
+		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 9 - 26  
 		if nameWidth < 10 {
 			nameWidth = 10
 		}
@@ -210,6 +223,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			{Title: "CPU %", Width: 10},
 			{Title: "MEM %", Width: 10},
 			{Title: "MEM (MB)", Width: 12},
+		{Title: "SOCKETS", Width: 9},
 		}
 		m.table.SetColumns(cols)
 
@@ -429,6 +443,7 @@ func (m DashboardModel) updateTable() DashboardModel {
 			fmt.Sprintf("%.1f", p.CPUPercentage),
 			fmt.Sprintf("%.1f", p.MemPercentage),
 			fmt.Sprintf("%d", p.MemBytes/1024/1024),
+			fmt.Sprintf("%d", p.NumSockets),
 		})
 
 		childPids := children[pid]
@@ -761,10 +776,24 @@ func (m DashboardModel) View() string {
 	diskBar := drawProgressBar(maxDisk.UsedPercent, sparkWidth-2, "208")
 	diskBar = fmt.Sprintf("[%s]", diskBar)
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n",
+	var txRate, rxRate float64
+	if len(m.history) >= 2 {
+		curr := m.history[len(m.history)-1]
+		prev := m.history[len(m.history)-2]
+		deltaT := curr.Timestamp.Sub(prev.Timestamp).Seconds()
+		if deltaT > 0 {
+			txRate = float64(curr.NetBytesSent - prev.NetBytesSent) / deltaT
+			rxRate = float64(curr.NetBytesRecv - prev.NetBytesRecv) / deltaT
+		}
+	}
+
+	netStr := fmt.Sprintf("TX: %s/s | RX: %s/s", formatBytes(txRate), formatBytes(rxRate))
+
+	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n",
 		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
 		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
 		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
+		titleStyle.Render("NETWORK:"), statStyle.Render(netStr),
 	)
 	
 	// Top 5 Hogs
