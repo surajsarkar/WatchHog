@@ -653,9 +653,7 @@ func (m DashboardModel) View() string {
 			boxWidth = 60
 		}
 
-		logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
-
-		boxHeight := m.height - 11
+		boxHeight := m.height - 4
 		if boxHeight < 20 {
 			boxHeight = 20
 		}
@@ -709,7 +707,7 @@ func (m DashboardModel) View() string {
 		}
 		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(helpWidth).Align(lipgloss.Center).Render("[Press ESC to return to Dashboard]")
 
-		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
+		mainView := lipgloss.JoinVertical(lipgloss.Left, formBox, help)
 
 		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 	}
