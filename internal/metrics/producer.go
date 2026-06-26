@@ -12,6 +12,7 @@ import (
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/mem"
+	psnet "github.com/shirou/gopsutil/v3/net"
 	"github.com/shirou/gopsutil/v3/process"
 )
 
@@ -65,6 +66,12 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 	cpuUsagePercentages, err := cpu.Percent(0, false)
 	if err == nil && len(cpuUsagePercentages) > 0 {
 		systemSnapshot.TotalCPUPercentage = cpuUsagePercentages[0]
+	}
+
+	netIO, err := psnet.IOCounters(false)
+	if err == nil && len(netIO) > 0 {
+		systemSnapshot.NetBytesSent = netIO[0].BytesSent
+		systemSnapshot.NetBytesRecv = netIO[0].BytesRecv
 	}
 
 	for _, mountpoint := range cfg.DisksToMonitor {
@@ -123,6 +130,9 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 			memoryUsedInBytes = memoryInformation.RSS
 		}
 
+		conns, _ := cachedProc.Connections()
+		numSockets := int32(len(conns))
+
 		// Calculate true memory percentage against total installed RAM
 		memPercentage := 0.0
 		if totalInstalledMemory > 0 {
@@ -145,6 +155,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 				CPUPercentage: cpuUsagePercentage,
 				MemPercentage: memPercentage,
 				MemBytes:      memoryUsedInBytes,
+				NumSockets:    numSockets,
 			})
 		}
 	}
