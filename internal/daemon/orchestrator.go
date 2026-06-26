@@ -126,6 +126,11 @@ func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.Resource
 		systemSnapshot.Processes = systemSnapshot.Processes[:cfg.TopK]
 	}
 
+	// Apply logging threshold optimization: only save processes if system is actually under strain
+	if systemSnapshot.TotalCPUPercentage < cfg.LogCPUThresholdPercentage && systemSnapshot.TotalMemoryPercentage < cfg.LogMemoryThresholdPercentage {
+		systemSnapshot.Processes = nil // Save massive amounts of disk I/O and storage
+	}
+
 	jsonData, err := json.Marshal(systemSnapshot)
 	if err != nil {
 		return 

@@ -59,9 +59,11 @@ type Notifier interface {
 
 // Config holds the daemon configuration.
 type Config struct {
-	MemoryThresholdPercentage float64       `json:"memory_threshold_percentage"`
-	CPUThresholdPercentage    float64       `json:"cpu_threshold_percentage"`
-	DiskThresholdPercentage   float64       `json:"disk_threshold_percentage"`
+	MemoryThresholdPercentage    float64       `json:"memory_threshold_percentage"`
+	CPUThresholdPercentage       float64       `json:"cpu_threshold_percentage"`
+	DiskThresholdPercentage      float64       `json:"disk_threshold_percentage"`
+	LogCPUThresholdPercentage    float64       `json:"log_cpu_threshold_percentage"`
+	LogMemoryThresholdPercentage float64       `json:"log_memory_threshold_percentage"`
 	DisksToMonitor            []string      `json:"disks_to_monitor"`
 	TopK                      int           `json:"top_k"`
 	PollInterval              time.Duration `json:"poll_interval"`
@@ -73,9 +75,11 @@ type Config struct {
 
 func LoadConfig(path string) Config {
 	cfg := Config{
-		CPUThresholdPercentage:    80.0,
-		MemoryThresholdPercentage: 90.0,
-		DiskThresholdPercentage:   90.0,
+		CPUThresholdPercentage:       80.0,
+		MemoryThresholdPercentage:    90.0,
+		DiskThresholdPercentage:      90.0,
+		LogCPUThresholdPercentage:    40.0,
+		LogMemoryThresholdPercentage: 50.0,
 		DisksToMonitor:            []string{"/"},
 		TopK:                      5,
 		PollInterval:              2 * time.Second,
@@ -109,6 +113,12 @@ func LoadConfig(path string) Config {
 	}
 	if cfg.DiskThresholdPercentage <= 0 {
 		cfg.DiskThresholdPercentage = 90.0
+	}
+	if cfg.LogCPUThresholdPercentage <= 0 {
+		cfg.LogCPUThresholdPercentage = 40.0
+	}
+	if cfg.LogMemoryThresholdPercentage <= 0 {
+		cfg.LogMemoryThresholdPercentage = 50.0
 	}
 	if len(cfg.DisksToMonitor) == 0 {
 		cfg.DisksToMonitor = []string{"/"}
