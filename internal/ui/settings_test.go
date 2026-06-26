@@ -32,8 +32,8 @@ func TestSettingsUpdate(t *testing.T) {
 				if m.inputs[0].Value() != "85.5" {
 					t.Fatalf("expected CPU threshold 85.5, got %s", m.inputs[0].Value())
 				}
-				if m.inputs[2].Value() != "10" {
-					t.Fatalf("expected TopK 10, got %s", m.inputs[2].Value())
+				if m.inputs[4].Value() != "10" {
+					t.Fatalf("expected TopK 10, got %s", m.inputs[4].Value())
 				}
 			},
 		},
@@ -41,15 +41,15 @@ func TestSettingsUpdate(t *testing.T) {
 			name: "ui flow: navigation and boolean toggles",
 			setup: func(m *SettingsModel) {
 				m.slackEnabled = false
-				m.focusIndex = 8 // before slack toggle
+				m.focusIndex = 10 // before slack toggle
 			},
 			msgs: []tea.Msg{
 				tea.KeyMsg{Type: tea.KeyTab},   // focusIndex goes to 9
 				tea.KeyMsg{Type: tea.KeySpace}, // toggle slack
 			},
 			assertions: func(t *testing.T, m SettingsModel, cmds []tea.Cmd) {
-				if m.focusIndex != 9 {
-					t.Fatalf("expected focusIndex 9, got %d", m.focusIndex)
+				if m.focusIndex != 11 {
+					t.Fatalf("expected focusIndex 11, got %d", m.focusIndex)
 				}
 				if !m.slackEnabled {
 					t.Fatal("expected slackEnabled to be true")
