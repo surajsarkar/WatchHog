@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"encoding/gob"
 	"encoding/json"
 	"fmt"
@@ -179,20 +180,20 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 
-		// Dynamically resize the table to fill vertical space
-		// Logo is ~7, search is 3, bottom panel is 12, navigation header is 1.
-		tableHeight := m.height - 26
+		tableHeight := m.height - 8
 		if tableHeight < 5 {
 			tableHeight = 5
 		}
 		m.table.SetHeight(tableHeight)
 
-		// Dynamically stretch the 'NAME' column to fill horizontal space
 		contentWidth := m.width - 4
-		if contentWidth < 60 {
-			contentWidth = 60
+		sidebarWidth := 35
+		tableWidth := contentWidth - sidebarWidth - 2
+		if tableWidth < 60 {
+			tableWidth = 60
 		}
-		nameWidth := contentWidth - 8 - 12 - 10 - 10 - 12 - 15 // Account for other columns and borders
+
+		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 15 // Account for other columns and borders
 		if nameWidth < 20 {
 			nameWidth = 20
 		}
@@ -538,6 +539,56 @@ func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
 	return true
 }
 
+func drawSparkline(data []float64, width int, height int, color string) string {
+	if len(data) == 0 || width <= 0 || height <= 0 {
+		return ""
+	}
+
+	startIdx := len(data) - width
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	subset := data[startIdx:]
+	
+	padded := make([]float64, width)
+	offset := width - len(subset)
+	for i, val := range subset {
+		padded[i+offset] = val
+	}
+
+	maxVal := 100.0
+	var rows []string
+	
+	blocks := []string{" ", "\u2581", "\u2582", "\u2583", "\u2584", "\u2585", "\u2586", "\u2587", "\u2588"}
+
+	for r := height - 1; r >= 0; r-- {
+		rowStr := ""
+		rowMin := (float64(r) / float64(height)) * maxVal
+		rowMax := (float64(r+1) / float64(height)) * maxVal
+		
+		for _, val := range padded {
+			if val <= rowMin {
+				rowStr += " "
+			} else if val >= rowMax {
+				rowStr += "\u2588"
+			} else {
+				fraction := (val - rowMin) / (rowMax - rowMin)
+				idx := int(math.Ceil(fraction * 8))
+				if idx < 1 { 
+					idx = 1 
+				}
+				if idx > 8 { 
+					idx = 8 
+				}
+				rowStr += blocks[idx]
+			}
+		}
+		rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(rowStr))
+	}
+	
+	return strings.Join(rows, "\n")
+}
+
 func drawProgressBar(percent float64, width int, color string) string {
 	if width <= 0 {
 		return ""
@@ -676,28 +727,23 @@ func (m DashboardModel) View() string {
 		currentBoxStyle = currentBoxStyle.BorderForeground(lipgloss.Color("240")) // Grey border for live
 	}
 
-	// 1. Heading Logo
-	logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
+	// Extract history arrays for sparklines
+	var cpuHist []float64
+	var memHist []float64
+	for _, h := range m.history {
+		cpuHist = append(cpuHist, h.TotalCPUPercentage)
+		memHist = append(memHist, h.TotalMemoryPercentage)
+	}
 
-	// 2. Search Bar
+	// 1. Search Bar (Full width)
 	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[/] Search:"), m.searchInput.View()))
 
-	// 3. Process Table
-	tableBox := currentBoxStyle.Width(contentWidth).Render(m.table.View())
-
-	// 4. Graphs and Top 5
-	halfWidth := (contentWidth / 2) - 1
-	if halfWidth < 20 {
-		halfWidth = 20
-	}
-
-	barWidth := halfWidth - 20
-	if barWidth < 5 {
-		barWidth = 5
-	}
-
-	cpuBar := drawProgressBar(snapshot.TotalCPUPercentage, barWidth, "205")
-	memBar := drawProgressBar(snapshot.TotalMemoryPercentage, barWidth, "36")
+	// 2. Sidebar (Fixed 35 chars)
+	sidebarWidth := 35
+	sparkWidth := sidebarWidth - 4
+	
+	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205")
+	memSpark := drawSparkline(memHist, sparkWidth, 3, "36")
 
 	var maxDisk models.DiskStats
 	for _, d := range snapshot.Disks {
@@ -709,15 +755,16 @@ func (m DashboardModel) View() string {
 	if maxDisk.Mountpoint != "" {
 		diskLabel = fmt.Sprintf("Disk (%s)", maxDisk.Mountpoint)
 	}
-	diskBar := drawProgressBar(maxDisk.UsedPercent, barWidth, "208") // Orange
+	diskBar := drawProgressBar(maxDisk.UsedPercent, sparkWidth-2, "208")
+	diskBar = fmt.Sprintf("[%s]", diskBar)
 
-	stats := fmt.Sprintf("\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n\n%s\n[%s] %.1f%%\n",
-		titleStyle.Render("System CPU"), cpuBar, snapshot.TotalCPUPercentage,
-		titleStyle.Render("System Mem"), memBar, snapshot.TotalMemoryPercentage,
-		titleStyle.Render(diskLabel), diskBar, maxDisk.UsedPercent)
-
-	statBox := currentBoxStyle.Width(halfWidth).Height(10).Render(stats)
-
+	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n",
+		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
+		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
+		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
+	)
+	
+	// Top 5 Hogs
 	topHogs := ""
 	limit := 5
 	if len(snapshot.Processes) < 5 {
@@ -725,22 +772,26 @@ func (m DashboardModel) View() string {
 	}
 	for i := 0; i < limit; i++ {
 		p := snapshot.Processes[i]
-
-		// Truncate process name if it's too long for the box
 		name := p.Name
-		maxNameLen := halfWidth - 32
+		maxNameLen := sidebarWidth - 20
 		if maxNameLen < 5 {
 			maxNameLen = 5
 		}
 		if len(name) > maxNameLen {
 			name = name[:maxNameLen-3] + "..."
 		}
-
-		topHogs += fmt.Sprintf(" %d. %s [%.1f%% C | %.1f%% M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
+		topHogs += fmt.Sprintf("%d. %s [%.0f%%C | %.0f%%M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
-	hogBox := currentBoxStyle.Width(halfWidth).Height(10).Render(titleStyle.Render("Top 5 Recent Hogs:") + "\n" + topHogs)
+	
+	sidebarContent += "\n" + titleStyle.Render("Top 5 Processes:") + "\n" + topHogs
 
-	bottomPanel := lipgloss.JoinHorizontal(lipgloss.Top, hogBox, statBox)
+	sidebarBox := currentBoxStyle.Width(sidebarWidth).Height(m.table.Height() + 2).Render(sidebarContent)
+
+	// 3. Process Table (Fill the exact remaining width so it aligns perfectly with searchBox)
+	tableBox := currentBoxStyle.Width(contentWidth - sidebarWidth).Render(m.table.View())
+
+	// 4. Middle Panel (Join Sidebar + Table)
+	middlePanel := lipgloss.JoinHorizontal(lipgloss.Top, sidebarBox, tableBox)
 
 	// 5. Footer (Help & Time)
 	var helpText string
@@ -755,7 +806,7 @@ func (m DashboardModel) View() string {
 	footer := lipgloss.NewStyle().MarginTop(1).Width(contentWidth).Align(lipgloss.Center).Render(footerText)
 
 	// Combine all vertically
-	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, searchBox, tableBox, bottomPanel, footer)
+	mainView := lipgloss.JoinVertical(lipgloss.Left, searchBox, middlePanel, footer)
 
 	// Center the entire layout in the terminal
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
