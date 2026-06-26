@@ -23,6 +23,7 @@ type ProcessStats struct {
 	CPUPercentage float64 `json:"cpu_percentage"`
 	MemPercentage float64 `json:"mem_percentage"`
 	MemBytes      uint64  `json:"mem_bytes"`
+	NumSockets    int32   `json:"num_sockets"`
 }
 
 type DiskStats struct {
@@ -40,6 +41,8 @@ type ResourceSnapshot struct {
 	TotalCPUPercentage    float64        `json:"total_cpu_percentage"`
 	TotalMemoryBytes      uint64         `json:"total_memory_bytes"`
 	TotalMemoryPercentage float64        `json:"total_memory_percentage"`
+	NetBytesSent          uint64         `json:"net_bytes_sent"`
+	NetBytesRecv          uint64         `json:"net_bytes_recv"`
 	Processes             []ProcessStats `json:"processes"`
 	Disks                 []DiskStats    `json:"disks"`
 }
