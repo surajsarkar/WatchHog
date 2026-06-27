@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"math"
 	"encoding/gob"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,7 +47,6 @@ type metricsReceivedMsg struct {
 }
 
 var httpClient = &http.Client{Timeout: 2 * time.Second}
-
 
 func formatBytes(bytes float64) string {
 	if bytes < 1024 {
@@ -211,7 +210,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		// Total table overhead = 22 chars
 		// Box overhead: 2 border + 2 padding = 4 chars
 		// Total horizontal overhead = 26 chars
-		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 9 - 26  
+		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 9 - 26
 		if nameWidth < 10 {
 			nameWidth = 10
 		}
@@ -223,7 +222,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			{Title: "CPU %", Width: 10},
 			{Title: "MEM %", Width: 10},
 			{Title: "MEM (MB)", Width: 12},
-		{Title: "SOCKETS", Width: 9},
+			{Title: "SOCKETS", Width: 9},
 		}
 		m.table.SetColumns(cols)
 
@@ -559,7 +558,7 @@ func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
 	return true
 }
 
-func drawSparkline(data []float64, width int, height int, color string) string {
+func drawSparkline(data []float64, width int, height int, color string, explicitMax float64) string {
 	if len(data) == 0 || width <= 0 || height <= 0 {
 		return ""
 	}
@@ -569,23 +568,34 @@ func drawSparkline(data []float64, width int, height int, color string) string {
 		startIdx = 0
 	}
 	subset := data[startIdx:]
-	
+
 	padded := make([]float64, width)
 	offset := width - len(subset)
 	for i, val := range subset {
 		padded[i+offset] = val
 	}
 
-	maxVal := 100.0
+	maxVal := explicitMax
+	if maxVal <= 0.0 {
+		for _, val := range subset {
+			if val > maxVal {
+				maxVal = val
+			}
+		}
+		if maxVal == 0 {
+			maxVal = 1.0
+		}
+	}
+
 	var rows []string
-	
+
 	blocks := []string{" ", "\u2581", "\u2582", "\u2583", "\u2584", "\u2585", "\u2586", "\u2587", "\u2588"}
 
 	for r := height - 1; r >= 0; r-- {
 		rowStr := ""
 		rowMin := (float64(r) / float64(height)) * maxVal
 		rowMax := (float64(r+1) / float64(height)) * maxVal
-		
+
 		for _, val := range padded {
 			if val <= rowMin {
 				rowStr += " "
@@ -594,18 +604,18 @@ func drawSparkline(data []float64, width int, height int, color string) string {
 			} else {
 				fraction := (val - rowMin) / (rowMax - rowMin)
 				idx := int(math.Ceil(fraction * 8))
-				if idx < 1 { 
-					idx = 1 
+				if idx < 1 {
+					idx = 1
 				}
-				if idx > 8 { 
-					idx = 8 
+				if idx > 8 {
+					idx = 8
 				}
 				rowStr += blocks[idx]
 			}
 		}
 		rows = append(rows, lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(rowStr))
 	}
-	
+
 	return strings.Join(rows, "\n")
 }
 
@@ -750,17 +760,17 @@ func (m DashboardModel) View() string {
 	var memHist []float64
 	var txHist []float64
 	var rxHist []float64
-	
+
 	for i, h := range m.history {
 		cpuHist = append(cpuHist, h.TotalCPUPercentage)
 		memHist = append(memHist, h.TotalMemoryPercentage)
-		
+
 		if i > 0 {
 			prev := m.history[i-1]
 			deltaT := h.Timestamp.Sub(prev.Timestamp).Seconds()
 			if deltaT > 0 {
-				txHist = append(txHist, float64(h.NetBytesSent - prev.NetBytesSent) / deltaT)
-				rxHist = append(rxHist, float64(h.NetBytesRecv - prev.NetBytesRecv) / deltaT)
+				txHist = append(txHist, float64(h.NetBytesSent-prev.NetBytesSent)/deltaT)
+				rxHist = append(rxHist, float64(h.NetBytesRecv-prev.NetBytesRecv)/deltaT)
 			} else {
 				txHist = append(txHist, 0)
 				rxHist = append(rxHist, 0)
@@ -777,9 +787,9 @@ func (m DashboardModel) View() string {
 	// 2. Sidebar (Fixed 35 chars)
 	sidebarWidth := 35
 	sparkWidth := sidebarWidth - 4
-	
-	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205")
-	memSpark := drawSparkline(memHist, sparkWidth, 3, "36")
+
+	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205", 100.0)
+	memSpark := drawSparkline(memHist, sparkWidth, 3, "36", 100.0)
 
 	var maxDisk models.DiskStats
 	for _, d := range snapshot.Disks {
@@ -800,8 +810,8 @@ func (m DashboardModel) View() string {
 		prev := m.history[len(m.history)-2]
 		deltaT := curr.Timestamp.Sub(prev.Timestamp).Seconds()
 		if deltaT > 0 {
-			txRate = float64(curr.NetBytesSent - prev.NetBytesSent) / deltaT
-			rxRate = float64(curr.NetBytesRecv - prev.NetBytesRecv) / deltaT
+			txRate = float64(curr.NetBytesSent-prev.NetBytesSent) / deltaT
+			rxRate = float64(curr.NetBytesRecv-prev.NetBytesRecv) / deltaT
 		}
 	}
 
@@ -810,10 +820,10 @@ func (m DashboardModel) View() string {
 
 	txSpark := drawSparkline(txHist, innerSparkWidth, 1, "117", 0.0)
 	rxSpark := drawSparkline(rxHist, innerSparkWidth, 1, "42", 0.0)
-	
+
 	txContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("TX:"), formatBytes(txRate), txSpark)
 	rxContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("RX:"), formatBytes(rxRate), rxSpark)
-	
+
 	txBox := netBoxStyle.Render(txContent)
 	rxBox := netBoxStyle.Render(rxContent)
 
@@ -823,7 +833,7 @@ func (m DashboardModel) View() string {
 		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
 		titleStyle.Render("NETWORK:"), txBox, rxBox,
 	)
-	
+
 	// Top 5 Hogs
 	topHogs := ""
 	limit := 5
@@ -842,7 +852,7 @@ func (m DashboardModel) View() string {
 		}
 		topHogs += fmt.Sprintf("%d. %s [%.0f%%C | %.0f%%M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
-	
+
 	sidebarContent += "\n" + titleStyle.Render("Top 5 Processes:") + "\n" + topHogs
 
 	sidebarBox := currentBoxStyle.Width(sidebarWidth).Height(m.table.Height() + 2).Render(sidebarContent)
