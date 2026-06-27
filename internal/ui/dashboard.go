@@ -739,7 +739,15 @@ func (m DashboardModel) View() string {
 				if m.selectedProcess.NumSockets == -1 {
 					return "-"
 				}
-				return fmt.Sprintf("%d", m.selectedProcess.NumSockets)
+				if m.selectedProcess.NumTCPSockets == -1 {
+					return fmt.Sprintf("%d", m.selectedProcess.NumSockets)
+				}
+				otherSockets := m.selectedProcess.NumSockets - (m.selectedProcess.NumTCPSockets + m.selectedProcess.NumUDPSockets + m.selectedProcess.NumUNIXSockets)
+				if otherSockets < 0 {
+					otherSockets = 0
+				}
+				return fmt.Sprintf("%d (TCP: %d, UDP: %d, UNIX: %d, Other: %d)", 
+					m.selectedProcess.NumSockets, m.selectedProcess.NumTCPSockets, m.selectedProcess.NumUDPSockets, m.selectedProcess.NumUNIXSockets, otherSockets)
 			}(),
 			titleStyle.Render("Status:"), m.selectedProcess.Status,
 			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
