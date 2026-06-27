@@ -180,3 +180,31 @@ func TestProcessMatchesFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestDashboardUpdate_SortingLogic(t *testing.T) {
+	m := NewDashboardModel(9099, "dummy.jsonl")
+	m.table.Focus()
+
+	// Test activating sort menu
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	if !m.isSorting {
+		t.Fatal("expected isSorting to be true after pressing 's'")
+	}
+
+	// Test escaping sort menu
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.isSorting {
+		t.Fatal("expected isSorting to be false after pressing esc")
+	}
+
+	// Re-activate and test setting sort mode
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}})
+
+	if m.isSorting {
+		t.Fatal("expected isSorting to be false after selecting a mode")
+	}
+	if m.sortMode != 3 {
+		t.Fatalf("expected sortMode to be 3, got %d", m.sortMode)
+	}
+}
