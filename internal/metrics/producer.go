@@ -130,8 +130,11 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 			memoryUsedInBytes = memoryInformation.RSS
 		}
 
-		conns, _ := cachedProc.Connections()
-		numSockets := int32(len(conns))
+		var numSockets int32 = -1
+		if cfg.EnableSocketTracking {
+			conns, _ := cachedProc.Connections()
+			numSockets = int32(len(conns))
+		}
 
 		// Calculate true memory percentage against total installed RAM
 		memPercentage := 0.0
