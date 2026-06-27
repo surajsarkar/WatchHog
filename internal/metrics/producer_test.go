@@ -100,3 +100,16 @@ func TestSecurity_ConcurrentGatherMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurity_SocketTrackingPermissions(t *testing.T) {
+	// Ensure that sweeping /proc/*/fd with socket tracking enabled 
+	// does not panic due to OS permission boundaries.
+	cfg := models.Config{
+		EnableSocketTracking: true, 
+		DisksToMonitor: []string{"/"},
+	}
+	
+	// We don't assert err == nil because CI environments often restrict /proc.
+	// The security assertion here is simply that the function completes without panicking.
+	_, _ = gatherMetrics(cfg)
+}

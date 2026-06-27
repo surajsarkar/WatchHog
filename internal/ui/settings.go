@@ -58,26 +58,28 @@ func saveConfig(apiPort int, config models.Config) tea.Cmd {
 }
 
 type SettingsModel struct {
-	inputs           []textinput.Model
-	profilingEnabled bool
-	slackEnabled     bool
-	emailEnabled     bool
-	focusIndex       int
-	config           *models.Config
-	status           string
-	width            int
-	height           int
-	apiPort          int
+	inputs                []textinput.Model
+	profilingEnabled      bool
+	socketTrackingEnabled bool
+	slackEnabled          bool
+	emailEnabled          bool
+	focusIndex            int
+	config                *models.Config
+	status                string
+	width                 int
+	height                int
+	apiPort               int
 }
 
 func NewSettingsModel(apiPort int) SettingsModel {
 	m := SettingsModel{
-		inputs:           make([]textinput.Model, 17),
-		focusIndex:       0,
-		profilingEnabled: false,
-		slackEnabled:     false,
-		emailEnabled:     false,
-		apiPort:          apiPort,
+		inputs:                make([]textinput.Model, 17),
+		focusIndex:            0,
+		profilingEnabled:      false,
+		socketTrackingEnabled: false,
+		slackEnabled:          false,
+		emailEnabled:          false,
+		apiPort:               apiPort,
 	}
 
 	var t textinput.Model
@@ -86,25 +88,61 @@ func NewSettingsModel(apiPort int) SettingsModel {
 		t.Cursor.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
 		t.CharLimit = 200
 		t.Width = 60
-		
+
 		switch i {
-		case 0: t.Prompt = " CPU THRESHOLD %: "; t.Placeholder = "80.0"
-		case 1: t.Prompt = " MEMORY THRESHOLD %: "; t.Placeholder = "90.0"
-		case 2: t.Prompt = " LOG CPU THRESHOLD %: "; t.Placeholder = "40.0"
-		case 3: t.Prompt = " LOG MEMORY THRESHOLD %: "; t.Placeholder = "50.0"
-		case 4: t.Prompt = " TOP K PROCESSES: "; t.Placeholder = "5"
-		case 5: t.Prompt = " POLLING INTERVAL (S): "; t.Placeholder = "2.0"
-		case 6: t.Prompt = " DISK THRESHOLD %: "; t.Placeholder = "90.0"
-		case 7: t.Prompt = " DISKS TO MONITOR (CSV): "; t.Placeholder = "/,/mnt/data"
-		case 8: t.Prompt = " LOG RETENTION (DAYS): "; t.Placeholder = "7"
-		case 9: t.Prompt = " ALERT COOLDOWN (MINS): "; t.Placeholder = "120"
-		case 10: t.Prompt = " WEBHOOK URL: "; t.Placeholder = "https://hooks.slack.com/..."
-		case 11: t.Prompt = " SMTP SERVER: "; t.Placeholder = "127.0.0.1"
-		case 12: t.Prompt = " SMTP PORT: "; t.Placeholder = "1025"
-		case 13: t.Prompt = " SMTP USERNAME: "; t.Placeholder = "user"
-		case 14: t.Prompt = " SMTP PASSWORD: "; t.Placeholder = "pass"; t.EchoMode = textinput.EchoPassword; t.EchoCharacter = '*'
-		case 15: t.Prompt = " FROM ADDRESS: "; t.Placeholder = "watchtower@localhost"
-		case 16: t.Prompt = " TO ADDRESSES (CSV): "; t.Placeholder = "dev@company.com"
+		case 0:
+			t.Prompt = " CPU THRESHOLD %: "
+			t.Placeholder = "80.0"
+		case 1:
+			t.Prompt = " MEMORY THRESHOLD %: "
+			t.Placeholder = "90.0"
+		case 2:
+			t.Prompt = " LOG CPU THRESHOLD %: "
+			t.Placeholder = "40.0"
+		case 3:
+			t.Prompt = " LOG MEMORY THRESHOLD %: "
+			t.Placeholder = "50.0"
+		case 4:
+			t.Prompt = " TOP K PROCESSES: "
+			t.Placeholder = "5"
+		case 5:
+			t.Prompt = " POLLING INTERVAL (S): "
+			t.Placeholder = "2.0"
+		case 6:
+			t.Prompt = " DISK THRESHOLD %: "
+			t.Placeholder = "90.0"
+		case 7:
+			t.Prompt = " DISKS TO MONITOR (CSV): "
+			t.Placeholder = "/,/mnt/data"
+		case 8:
+			t.Prompt = " LOG RETENTION (DAYS): "
+			t.Placeholder = "7"
+		case 9:
+			t.Prompt = " ALERT COOLDOWN (MINS): "
+			t.Placeholder = "120"
+		case 10:
+			t.Prompt = " WEBHOOK URL: "
+			t.Placeholder = "https://hooks.slack.com/..."
+		case 11:
+			t.Prompt = " SMTP SERVER: "
+			t.Placeholder = "127.0.0.1"
+		case 12:
+			t.Prompt = " SMTP PORT: "
+			t.Placeholder = "1025"
+		case 13:
+			t.Prompt = " SMTP USERNAME: "
+			t.Placeholder = "user"
+		case 14:
+			t.Prompt = " SMTP PASSWORD: "
+			t.Placeholder = "pass"
+			t.EchoMode = textinput.EchoPassword
+			t.EchoCharacter = '*'
+		case 15:
+			t.Prompt = " FROM ADDRESS: "
+			t.Placeholder = "watchtower@localhost"
+		case 16:
+			t.Prompt = " TO ADDRESSES (CSV): "
+			t.Placeholder = "dev@company.com"
 		}
 
 		m.inputs[i] = t
@@ -139,12 +177,13 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 			m.inputs[7].SetValue(strings.Join(m.config.DisksToMonitor, ","))
 			m.inputs[8].SetValue(fmt.Sprintf("%d", m.config.LogRetentionDays))
 			m.inputs[9].SetValue(fmt.Sprintf("%.0f", m.config.Alerting.Cooldown.Minutes()))
-			
+
 			m.profilingEnabled = m.config.EnableProfiling
-			
+			m.socketTrackingEnabled = m.config.EnableSocketTracking
+
 			m.slackEnabled = m.config.Alerting.Slack.Enabled
 			m.inputs[10].SetValue(m.config.Alerting.Slack.WebhookURL)
-			
+
 			m.emailEnabled = m.config.Alerting.Email.Enabled
 			m.inputs[11].SetValue(m.config.Alerting.Email.SMTPServer)
 			m.inputs[12].SetValue(fmt.Sprintf("%d", m.config.Alerting.Email.SMTPPort))
@@ -173,21 +212,23 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = 19 // 20 total focusable items (0 to 19)
+				m.focusIndex = 20 // 21 total focusable items (0 to 19)
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > 19 {
+			if m.focusIndex > 20 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
 		case " ":
 			if m.focusIndex == 9 {
 				m.profilingEnabled = !m.profilingEnabled
-			} else if m.focusIndex == 11 {
+			} else if m.focusIndex == 10 {
+				m.socketTrackingEnabled = !m.socketTrackingEnabled
+			} else if m.focusIndex == 12 {
 				m.slackEnabled = !m.slackEnabled
-			} else if m.focusIndex == 13 {
+			} else if m.focusIndex == 14 {
 				m.emailEnabled = !m.emailEnabled
 			}
 		case "enter":
@@ -202,7 +243,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				disksCsv := m.inputs[7].Value()
 				retentionDays, _ := strconv.Atoi(m.inputs[8].Value())
 				cooldownMins, _ := strconv.ParseFloat(m.inputs[9].Value(), 64)
-				
+
 				slackUrl := m.inputs[10].Value()
 				smtpServer := m.inputs[11].Value()
 				smtpPort, _ := strconv.Atoi(m.inputs[12].Value())
@@ -246,7 +287,8 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.PollInterval = time.Duration(interval * float64(time.Second))
 				m.config.LogRetentionDays = retentionDays
 				m.config.EnableProfiling = m.profilingEnabled
-				
+				m.config.EnableSocketTracking = m.socketTrackingEnabled
+
 				m.config.Alerting.Cooldown = time.Duration(cooldownMins * float64(time.Minute))
 				m.config.Alerting.Slack.WebhookURL = slackUrl
 				m.config.Alerting.Slack.Enabled = m.slackEnabled
@@ -258,7 +300,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.Alerting.Email.FromAddr = fromAddr
 				m.config.Alerting.Email.ToAddrs = toAddrs
 				m.config.Alerting.Email.Enabled = m.emailEnabled
-				
+
 				m.status = "Saving configuration..."
 				return m, saveConfig(m.apiPort, *m.config)
 			}
@@ -278,16 +320,17 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
-	
+
 	// Map focusIndex (0-17) to textinput index (0-14)
 	inputFocusMap := map[int]int{
 		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8,
 		// 9 is Profiling Toggle
-		10: 9, // index 10 is Alert Cooldown
-		// 11 is Slack Toggle
-		12: 10,
-		// 13 is Email Toggle
-		14: 11, 15: 12, 16: 13, 17: 14, 18: 15, 19: 16,
+		// 10 is Socket Tracking Toggle
+		11: 9, // Alert Cooldown
+		// 12 is Slack Toggle
+		13: 10,
+		// 14 is Email Toggle
+		15: 11, 16: 12, 17: 13, 18: 14, 19: 15, 20: 16,
 	}
 
 	for i := 0; i < len(m.inputs); i++ {
@@ -308,12 +351,12 @@ func (m *SettingsModel) updateFocus() tea.Cmd {
 func (m SettingsModel) renderToggle(label string, enabled bool, focused bool) string {
 	state := "[ ] DISABLED"
 	color := lipgloss.Color("240")
-	
+
 	if enabled {
 		state = "[x] ENABLED "
 		color = lipgloss.Color("42")
 	}
-	
+
 	style := lipgloss.NewStyle().Foreground(color)
 	if focused {
 		style = style.Background(lipgloss.Color("236")).Bold(true)
@@ -327,7 +370,7 @@ func (m SettingsModel) View() string {
 	if boxWidth < 60 {
 		boxWidth = 60
 	}
-	
+
 	logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
 
 	boxHeight := m.height - 11 // Logo height is 7. 7 + (m.height - 11) = m.height - 4 (Identical to Dashboard)
@@ -348,26 +391,27 @@ func (m SettingsModel) View() string {
 	subSectionStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Bold(true).MarginTop(1)
 
 	var b strings.Builder
-    
+
 	b.WriteString(sectionStyle.Render("APP"))
 	b.WriteString("\n")
 	for i := 0; i < 9; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
 	b.WriteString(m.renderToggle("PPROF PROFILING:", m.profilingEnabled, m.focusIndex == 9) + "\n")
+	b.WriteString(m.renderToggle("SOCKET TRACKING:", m.socketTrackingEnabled, m.focusIndex == 10) + "\n")
 
 	b.WriteString(sectionStyle.Render("ALERTS"))
 	b.WriteString("\n")
 	b.WriteString(m.inputs[9].View() + "\n")
-	
+
 	b.WriteString(subSectionStyle.Render("SLACK"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 11) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 12) + "\n")
 	b.WriteString(m.inputs[10].View() + "\n")
 
 	b.WriteString(subSectionStyle.Render("EMAIL"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 13) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 14) + "\n")
 	for i := 11; i < 17; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
@@ -376,10 +420,10 @@ func (m SettingsModel) View() string {
 
 	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), status)
 	formBox := box.Render(content)
-	
+
 	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).Align(lipgloss.Center).Render("[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
-	
+
 	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
-	
+
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
 }

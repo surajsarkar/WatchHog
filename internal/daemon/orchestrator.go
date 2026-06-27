@@ -15,14 +15,14 @@ import (
 
 // Orchestrator coordinates the producers, logger, and notifiers.
 type Orchestrator struct {
-	configMutex  sync.RWMutex
-	config       models.Config
-	configPath   string
-	logFile      *os.File
-	logFilePath  string
-	maxLogSize   int64
-	alertChannel chan<- models.AlertData
-	apiServer    *APIServer
+	configMutex    sync.RWMutex
+	config         models.Config
+	configPath     string
+	logFile        *os.File
+	logFilePath    string
+	maxLogSize     int64
+	alertChannel   chan<- models.AlertData
+	apiServer      *APIServer
 	lastAlertTimes map[string]time.Time
 }
 
@@ -34,13 +34,13 @@ func NewOrchestrator(config models.Config, configPath string, logFilePath string
 	}
 
 	o := &Orchestrator{
-		config:       config,
-		configPath:   configPath,
-		logFile:      file,
-		logFilePath:  logFilePath,
-		maxLogSize:   5 * 1024 * 1024, // 5MB threshold
-		alertChannel: alertChannel,
-		apiServer:    apiServer,
+		config:         config,
+		configPath:     configPath,
+		logFile:        file,
+		logFilePath:    logFilePath,
+		maxLogSize:     5 * 1024 * 1024, // 5MB threshold
+		alertChannel:   alertChannel,
+		apiServer:      apiServer,
 		lastAlertTimes: make(map[string]time.Time),
 	}
 
@@ -121,7 +121,7 @@ func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.Resource
 // writeToJSONLLog serializes the snapshot and appends it to the log file.
 func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.ResourceSnapshot) {
 	cfg := orchestrator.GetConfig()
-	
+
 	if len(systemSnapshot.Processes) > cfg.TopK {
 		systemSnapshot.Processes = systemSnapshot.Processes[:cfg.TopK]
 	}
@@ -133,11 +133,11 @@ func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.Resource
 
 	jsonData, err := json.Marshal(systemSnapshot)
 	if err != nil {
-		return 
+		return
 	}
 
 	jsonData = append(jsonData, '\n')
-	
+
 	// Perform log rotation if file exceeds threshold (e.g. 5MB)
 	if stat, err := orchestrator.logFile.Stat(); err == nil && stat.Size() >= orchestrator.maxLogSize {
 		orchestrator.rotateLogFile()
@@ -149,12 +149,12 @@ func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.Resource
 // rotateLogFile renames the current log file with a timestamp and opens a fresh one
 func (orchestrator *Orchestrator) rotateLogFile() {
 	orchestrator.logFile.Close()
-	
+
 	timestamp := time.Now().Format("20060102-150405")
 	backupPath := fmt.Sprintf("%s.%s", orchestrator.logFilePath, timestamp)
-	
+
 	_ = os.Rename(orchestrator.logFilePath, backupPath)
-	
+
 	// Open fresh file
 	file, err := os.OpenFile(orchestrator.logFilePath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err == nil {
@@ -189,7 +189,7 @@ func (orchestrator *Orchestrator) cleanupOldLogs() {
 // triggerAlert attempts to send an alert down the channel, observing category cooldowns.
 func (orchestrator *Orchestrator) triggerAlert(systemSnapshot models.ResourceSnapshot, category string, reason string) {
 	cfg := orchestrator.GetConfig()
-	
+
 	if lastTime, exists := orchestrator.lastAlertTimes[category]; exists {
 		if time.Since(lastTime) < cfg.Alerting.Cooldown {
 			return // Cooldown active, drop alert

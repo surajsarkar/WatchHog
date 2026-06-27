@@ -2,9 +2,13 @@ package metrics
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"watchtower/internal/models"
@@ -12,6 +16,7 @@ import (
 	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/mem"
+	psnet "github.com/shirou/gopsutil/v3/net"
 	"github.com/shirou/gopsutil/v3/process"
 )
 
@@ -28,7 +33,7 @@ func StartProducer(ctx context.Context, getConfig func() models.Config, snapshot
 		for {
 			cfg := getConfig()
 			timer := time.NewTimer(cfg.PollInterval)
-			
+
 			select {
 			case <-ctx.Done():
 				timer.Stop()
@@ -67,6 +72,12 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 		systemSnapshot.TotalCPUPercentage = cpuUsagePercentages[0]
 	}
 
+	netIO, err := psnet.IOCounters(false)
+	if err == nil && len(netIO) > 0 {
+		systemSnapshot.NetBytesSent = netIO[0].BytesSent
+		systemSnapshot.NetBytesRecv = netIO[0].BytesRecv
+	}
+
 	for _, mountpoint := range cfg.DisksToMonitor {
 		usage, err := disk.Usage(mountpoint)
 		if err == nil && usage.Total > 0 {
@@ -94,7 +105,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 	for _, p := range systemProcesses {
 		// Use cached process if it exists to get accurate CPU delta
 		cachedProc, exists := processCache[p.Pid]
-		
+
 		if !exists {
 			cachedProc = p
 		}
@@ -103,7 +114,7 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 		processName, _ := cachedProc.Name()
 		user, _ := cachedProc.Username()
 		// Passing 0 uses the delta since the last time we called Percent on this specific cachedProc
-		cpuUsagePercentage, _ := cachedProc.Percent(0) 
+		cpuUsagePercentage, _ := cachedProc.Percent(0)
 		memoryInformation, _ := cachedProc.MemoryInfo()
 		ppid, _ := cachedProc.Ppid()
 		exe, _ := cachedProc.Exe()
@@ -123,6 +134,38 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 			memoryUsedInBytes = memoryInformation.RSS
 		}
 
+		var numSockets int32 = -1
+		var numTCPSockets, numUDPSockets, numUNIXSockets int32 = -1, -1, -1
+
+		if cfg.EnableSocketTracking {
+			numSockets = 0
+			// count total sockets for fast fd lookup
+			fdDir := fmt.Sprintf("/proc/%d/fd", cachedProc.Pid)
+			if entries, err := os.ReadDir(fdDir); err == nil {
+				for _, entry := range entries {
+					if link, err := os.Readlink(filepath.Join(fdDir, entry.Name())); err == nil {
+						if strings.Contains(link, "socket:") {
+							numSockets++
+						}
+					}
+				}
+			}
+
+			numTCPSockets = 0
+			numUDPSockets = 0
+			numUNIXSockets = 0
+			conns, _ := cachedProc.Connections()
+			for _, c := range conns {
+				if c.Type == syscall.SOCK_STREAM && (c.Family == syscall.AF_INET || c.Family == syscall.AF_INET6) {
+					numTCPSockets++
+				} else if c.Type == syscall.SOCK_DGRAM && (c.Family == syscall.AF_INET || c.Family == syscall.AF_INET6) {
+					numUDPSockets++
+				} else if c.Family == syscall.AF_UNIX {
+					numUNIXSockets++
+				}
+			}
+		}
+
 		// Calculate true memory percentage against total installed RAM
 		memPercentage := 0.0
 		if totalInstalledMemory > 0 {
@@ -131,20 +174,24 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 
 		if cpuUsagePercentage > 0.1 || memPercentage > 0.1 {
 			processStatisticsList = append(processStatisticsList, models.ProcessStats{
-				PID:           cachedProc.Pid,
-				PPID:          ppid,
-				Name:          processName,
-				User:          user,
-				Exe:           exe,
-				Cmdline:       cmdline,
-				Status:        strings.Join(status, ","),
-				NumThreads:    numThreads,
-				CreateTime:    createTime,
-				CPUTimeUser:   cpuUser,
-				CPUTimeSystem: cpuSystem,
-				CPUPercentage: cpuUsagePercentage,
-				MemPercentage: memPercentage,
-				MemBytes:      memoryUsedInBytes,
+				PID:            cachedProc.Pid,
+				PPID:           ppid,
+				Name:           processName,
+				User:           user,
+				Exe:            exe,
+				Cmdline:        cmdline,
+				Status:         strings.Join(status, ","),
+				NumThreads:     numThreads,
+				CreateTime:     createTime,
+				CPUTimeUser:    cpuUser,
+				CPUTimeSystem:  cpuSystem,
+				CPUPercentage:  cpuUsagePercentage,
+				MemPercentage:  memPercentage,
+				MemBytes:       memoryUsedInBytes,
+				NumSockets:     numSockets,
+				NumTCPSockets:  numTCPSockets,
+				NumUDPSockets:  numUDPSockets,
+				NumUNIXSockets: numUNIXSockets,
 			})
 		}
 	}

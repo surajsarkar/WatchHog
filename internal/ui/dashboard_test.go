@@ -127,6 +127,7 @@ func TestProcessMatchesFilter(t *testing.T) {
 		CPUPercentage: 45.5,
 		MemPercentage: 12.0,
 		MemBytes:      500 * 1024 * 1024, // 500 MB
+		NumSockets:    150,
 	}
 
 	tests := []struct {
@@ -159,6 +160,12 @@ func TestProcessMatchesFilter(t *testing.T) {
 		
 		{"exact pid match", "@pid:1234", true},
 		{"exact pid mismatch", "@pid:999", false},
+		
+		{"sockets greater true", "@sockets:>100", true},
+		{"sockets greater false", "@sockets:>200", false},
+		{"sockets less true", "@sockets:<200", true},
+		{"sockets less false", "@sockets:<100", false},
+		{"sockets massive value panic check", "@sockets:>9999999999999999999999", false}, // Security: Ensure integer overflow in parser doesn't panic
 		
 		{"stacking AND logic true", "@user:root @cpu:>40 chrom", true},
 		{"stacking AND logic false", "@user:root @cpu:>50 chrom", false},

@@ -42,6 +42,7 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 
 - **Decoupled Daemon**: Runs headlessly in the background. If the UI crashes, monitoring never stops.
 - **Concurrent Polling**: Uses isolated goroutines to read OS metrics via `gopsutil` without blocking the main event loop.
+- **Network & Socket Monitoring**: Catch DB connection pool leaks and rogue network hogs instantly. Tracks global network bandwidth (TX/RX) and injects open socket counts (`SOCKETS`) directly into the process table for root-cause analysis.
 - **Disk Space Monitoring**: Tracks explicit disk partitions to prevent storage exhaustion.
 - **Hierarchical Process Inspector**: View a unified process tree to identify parent-child relationships and see detailed execution metrics like Uptime, User/Sys CPU Time, and Threads.
 - **Advanced Query Engine**: The TUI includes a powerful search bar with a built-in query language. Stack filters like `@cpu:>10 @mem:<50 @user:root` with instant autocomplete to isolate exact processes in milliseconds.
