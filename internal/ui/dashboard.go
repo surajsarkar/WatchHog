@@ -146,7 +146,7 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 	ti.CharLimit = 50
 	ti.Width = 40
 	ti.ShowSuggestions = true
-	ti.SetSuggestions([]string{"@user:", "@cpu:>", "@cpu:<", "@mem:>", "@mem:<", "@mb:>", "@mb:<", "@pid:"})
+	ti.SetSuggestions([]string{"@user:", "@cpu:>", "@cpu:<", "@mem:>", "@mem:<", "@mb:>", "@mb:<", "@pid:", "@sockets:>", "@sockets:<"})
 
 	m := DashboardModel{
 		table:        t,
@@ -541,6 +541,22 @@ func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
 			valStr = strings.TrimPrefix(valStr, "@pid:")
 			if val, err := strconv.Atoi(valStr); err == nil {
 				if int32(val) == p.PID {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "sockets:>") || strings.HasPrefix(term, "@sockets:>") {
+			valStr := strings.TrimPrefix(term, "sockets:>")
+			valStr = strings.TrimPrefix(valStr, "@sockets:>")
+			if val, err := strconv.Atoi(valStr); err == nil {
+				if p.NumSockets > int32(val) {
+					matched = true
+				}
+			}
+		} else if strings.HasPrefix(term, "sockets:<") || strings.HasPrefix(term, "@sockets:<") {
+			valStr := strings.TrimPrefix(term, "sockets:<")
+			valStr = strings.TrimPrefix(valStr, "@sockets:<")
+			if val, err := strconv.Atoi(valStr); err == nil {
+				if p.NumSockets < int32(val) {
 					matched = true
 				}
 			}
