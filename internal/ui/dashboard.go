@@ -723,13 +723,14 @@ func (m DashboardModel) View() string {
 			cmdLine = cmdLine[:maxCmdLen] + "..."
 		}
 
-		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
+		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
 			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
 			titleStyle.Render("User:"), m.selectedProcess.User,
 			titleStyle.Render("Parent:"), statStyle.Render(m.selectedParentName), m.selectedProcess.PPID,
 			titleStyle.Render("Children:"), m.selectedChildrenCount,
 			titleStyle.Render("Threads:"), m.selectedProcess.NumThreads,
+			titleStyle.Render("Sockets:"), m.selectedProcess.NumSockets,
 			titleStyle.Render("Status:"), m.selectedProcess.Status,
 			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
 			titleStyle.Render("Mem Usage:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
