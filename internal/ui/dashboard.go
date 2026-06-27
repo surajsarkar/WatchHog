@@ -827,11 +827,11 @@ func (m DashboardModel) View() string {
 	txBox := netBoxStyle.Render(txContent)
 	rxBox := netBoxStyle.Render(rxContent)
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n",
+	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n\n%s  %.1f%%\n%s\n",
 		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
 		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
-		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
 		titleStyle.Render("NETWORK:"), txBox, rxBox,
+		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
 	)
 
 	// Top 5 Hogs
