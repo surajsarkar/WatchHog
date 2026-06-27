@@ -9,21 +9,24 @@ import (
 // ProcessStats holds metric data for a single process.
 // We use JSON tags here so we can easily serialize this into our JSONL log later.
 type ProcessStats struct {
-	PID           int32   `json:"pid"`
-	PPID          int32   `json:"ppid"`
-	Name          string  `json:"name"`
-	User          string  `json:"user"`
-	Exe           string  `json:"exe"`
-	Cmdline       string  `json:"cmdline"`
-	Status        string  `json:"status"`
-	NumThreads    int32   `json:"num_threads"`
-	CreateTime    int64   `json:"create_time"`
-	CPUTimeUser   float64 `json:"cpu_time_user"`
-	CPUTimeSystem float64 `json:"cpu_time_system"`
-	CPUPercentage float64 `json:"cpu_percentage"`
-	MemPercentage float64 `json:"mem_percentage"`
-	MemBytes      uint64  `json:"mem_bytes"`
-	NumSockets    int32   `json:"num_sockets"`
+	PID            int32   `json:"pid"`
+	PPID           int32   `json:"ppid"`
+	Name           string  `json:"name"`
+	User           string  `json:"user"`
+	Exe            string  `json:"exe"`
+	Cmdline        string  `json:"cmdline"`
+	Status         string  `json:"status"`
+	NumThreads     int32   `json:"num_threads"`
+	NumSockets     int32   `json:"num_sockets"`
+	NumTCPSockets  int32   `json:"num_tcp_sockets"`
+	NumUDPSockets  int32   `json:"num_udp_sockets"`
+	NumUNIXSockets int32   `json:"num_unix_sockets"`
+	CreateTime     int64   `json:"create_time"`
+	CPUTimeUser    float64 `json:"cpu_time_user"`
+	CPUTimeSystem  float64 `json:"cpu_time_system"`
+	CPUPercentage  float64 `json:"cpu_percentage"`
+	MemPercentage  float64 `json:"mem_percentage"`
+	MemBytes       uint64  `json:"mem_bytes"`
 }
 
 type DiskStats struct {
@@ -67,14 +70,14 @@ type Config struct {
 	DiskThresholdPercentage      float64       `json:"disk_threshold_percentage"`
 	LogCPUThresholdPercentage    float64       `json:"log_cpu_threshold_percentage"`
 	LogMemoryThresholdPercentage float64       `json:"log_memory_threshold_percentage"`
-	DisksToMonitor            []string      `json:"disks_to_monitor"`
-	TopK                      int           `json:"top_k"`
-	PollInterval              time.Duration `json:"poll_interval"`
-	LogRetentionDays          int           `json:"log_retention_days"`
-	EnableProfiling           bool          `json:"enable_profiling"`
-	EnableSocketTracking      bool          `json:"enable_socket_tracking"`
-	APIPort                   int           `json:"api_port"`
-	Alerting                  AlertConfig   `json:"alerting"`
+	DisksToMonitor               []string      `json:"disks_to_monitor"`
+	TopK                         int           `json:"top_k"`
+	PollInterval                 time.Duration `json:"poll_interval"`
+	LogRetentionDays             int           `json:"log_retention_days"`
+	EnableProfiling              bool          `json:"enable_profiling"`
+	EnableSocketTracking         bool          `json:"enable_socket_tracking"`
+	APIPort                      int           `json:"api_port"`
+	Alerting                     AlertConfig   `json:"alerting"`
 }
 
 func LoadConfig(path string) Config {
@@ -84,12 +87,12 @@ func LoadConfig(path string) Config {
 		DiskThresholdPercentage:      90.0,
 		LogCPUThresholdPercentage:    40.0,
 		LogMemoryThresholdPercentage: 50.0,
-		DisksToMonitor:            []string{"/"},
-		TopK:                      5,
-		PollInterval:              2 * time.Second,
-		LogRetentionDays:          7,
-		EnableSocketTracking:      false,
-		APIPort:                   9099,
+		DisksToMonitor:               []string{"/"},
+		TopK:                         5,
+		PollInterval:                 2 * time.Second,
+		LogRetentionDays:             7,
+		EnableSocketTracking:         false,
+		APIPort:                      9099,
 		Alerting: AlertConfig{
 			Cooldown: 2 * time.Hour,
 		},
