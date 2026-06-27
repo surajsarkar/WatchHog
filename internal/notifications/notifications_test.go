@@ -143,8 +143,9 @@ func TestSecurity_NotificationPayloadFuzzing(t *testing.T) {
 	var massiveProcesses []models.ProcessStats
 	for i := 0; i < 10000; i++ {
 		massiveProcesses = append(massiveProcesses, models.ProcessStats{
-			Name: "malicious_proc",
-			PID:  int32(i),
+			Name:       "malicious_proc",
+			PID:        int32(i),
+			NumSockets: 999999999, // Security: Fuzz the socket serialization bounds
 		})
 	}
 
