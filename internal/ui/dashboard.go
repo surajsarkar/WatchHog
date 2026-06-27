@@ -92,6 +92,8 @@ type DashboardModel struct {
 	selectedParentName    string
 	selectedChildrenCount int
 	apiPort               int
+	isSorting             bool
+	sortMode              int
 }
 
 func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
@@ -247,6 +249,51 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		}
 
 	case tea.KeyMsg:
+
+		if m.isSorting {
+			switch msg.String() {
+			case "esc", "q", "s":
+				m.isSorting = false
+				return m, nil
+			case "1":
+				m.sortMode = 1
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "2":
+				m.sortMode = 2
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "3":
+				m.sortMode = 3
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "4":
+				m.sortMode = 4
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "5":
+				m.sortMode = 5
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "6":
+				m.sortMode = 6
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			case "0":
+				m.sortMode = 0
+				m.isSorting = false
+				m = m.updateTable()
+				return m, nil
+			}
+			return m, nil
+		}
+
 		// Time Travel / Scrubbing Controls
 		if !m.searchInput.Focused() && !m.showPopup {
 			switch msg.String() {
@@ -280,6 +327,11 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 				m.showPopup = false
 				m.table.Focus()
 			}
+			return m, nil
+		}
+
+		if msg.String() == "s" && !m.searchInput.Focused() && !m.showPopup && m.table.Focused() {
+			m.isSorting = true
 			return m, nil
 		}
 
@@ -399,22 +451,62 @@ func (m DashboardModel) updateTable() DashboardModel {
 		}
 	}
 
-	// 3. Sort roots by CPU (highlighting hogs), but sort children by Memory/PID to prevent visual flickering
-	sort.Slice(roots, func(i, j int) bool {
-		if processMap[roots[i]].CPUPercentage == processMap[roots[j]].CPUPercentage {
-			return processMap[roots[i]].MemBytes > processMap[roots[j]].MemBytes
-		}
-		return processMap[roots[i]].CPUPercentage > processMap[roots[j]].CPUPercentage
-	})
-
-	for _, childPids := range children {
-		sort.Slice(childPids, func(i, j int) bool {
-			// Memory is much more stable than CPU between ticks
-			if processMap[childPids[i]].MemBytes == processMap[childPids[j]].MemBytes {
-				return childPids[i] < childPids[j] // Fallback to PID for absolute stability
+	sortFunc := func(pids []int32) {
+		sort.Slice(pids, func(i, j int) bool {
+			p1, p2 := processMap[pids[i]], processMap[pids[j]]
+			switch m.sortMode {
+			case 1:
+				return p1.PID < p2.PID
+			case 2:
+				return strings.ToLower(p1.Name) < strings.ToLower(p2.Name)
+			case 3:
+				if p1.CPUPercentage == p2.CPUPercentage {
+					return p1.PID < p2.PID
+				}
+				return p1.CPUPercentage > p2.CPUPercentage
+			case 4:
+				if p1.MemPercentage == p2.MemPercentage {
+					return p1.PID < p2.PID
+				}
+				return p1.MemPercentage > p2.MemPercentage
+			case 5:
+				if p1.MemBytes == p2.MemBytes {
+					return p1.PID < p2.PID
+				}
+				return p1.MemBytes > p2.MemBytes
+			case 6:
+				if p1.NumSockets == p2.NumSockets {
+					return p1.PID < p2.PID
+				}
+				return p1.NumSockets > p2.NumSockets
+			default:
+				return false
 			}
-			return processMap[childPids[i]].MemBytes > processMap[childPids[j]].MemBytes
 		})
+	}
+
+	if m.sortMode == 0 {
+		// Default tree logic: roots by CPU, children by Mem
+		sort.Slice(roots, func(i, j int) bool {
+			if processMap[roots[i]].CPUPercentage == processMap[roots[j]].CPUPercentage {
+				return processMap[roots[i]].MemBytes > processMap[roots[j]].MemBytes
+			}
+			return processMap[roots[i]].CPUPercentage > processMap[roots[j]].CPUPercentage
+		})
+
+		for _, childPids := range children {
+			sort.Slice(childPids, func(i, j int) bool {
+				if processMap[childPids[i]].MemBytes == processMap[childPids[j]].MemBytes {
+					return childPids[i] < childPids[j]
+				}
+				return processMap[childPids[i]].MemBytes > processMap[childPids[j]].MemBytes
+			})
+		}
+	} else {
+		sortFunc(roots)
+		for _, childPids := range children {
+			sortFunc(childPids)
+		}
 	}
 
 	// 4. Traverse tree and build table rows
@@ -746,7 +838,7 @@ func (m DashboardModel) View() string {
 				if otherSockets < 0 {
 					otherSockets = 0
 				}
-				return fmt.Sprintf("%d (TCP: %d, UDP: %d, UNIX: %d, Other: %d)", 
+				return fmt.Sprintf("%d (TCP: %d, UDP: %d, UNIX: %d, Other: %d)",
 					m.selectedProcess.NumSockets, m.selectedProcess.NumTCPSockets, m.selectedProcess.NumUDPSockets, m.selectedProcess.NumUNIXSockets, otherSockets)
 			}(),
 			titleStyle.Render("Status:"), m.selectedProcess.Status,
@@ -900,10 +992,12 @@ func (m DashboardModel) View() string {
 
 	// 5. Footer (Help & Time)
 	var helpText string
-	if m.searchInput.Focused() {
+	if m.isSorting {
+		helpText = "[0] Default  [1] PID  [2] Name  [3] CPU  [4] Mem%  [5] MB  [6] Sockets  [Esc] Cancel"
+	} else if m.searchInput.Focused() {
 		helpText = "[Enter/Down] Apply Filter  •  [ESC] Clear Search  •  [Tab] Change View"
 	} else {
-		helpText = "[Up/Down/j/k] Navigate  •  [Enter] Inspect  •  [/] Search  •  [Tab] Change View  •  [p] Pause  •  [<-/->] Scrub"
+		helpText = "[Up/Down/j/k] Navigate  •  [Enter] Inspect  •  [/] Search  •  [s] Sort  •  [Tab] Change View  •  [p] Pause  •  [<-/->] Scrub"
 	}
 	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
 
