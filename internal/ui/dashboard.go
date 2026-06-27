@@ -748,9 +748,27 @@ func (m DashboardModel) View() string {
 	// Extract history arrays for sparklines
 	var cpuHist []float64
 	var memHist []float64
-	for _, h := range m.history {
+	var txHist []float64
+	var rxHist []float64
+	
+	for i, h := range m.history {
 		cpuHist = append(cpuHist, h.TotalCPUPercentage)
 		memHist = append(memHist, h.TotalMemoryPercentage)
+		
+		if i > 0 {
+			prev := m.history[i-1]
+			deltaT := h.Timestamp.Sub(prev.Timestamp).Seconds()
+			if deltaT > 0 {
+				txHist = append(txHist, float64(h.NetBytesSent - prev.NetBytesSent) / deltaT)
+				rxHist = append(rxHist, float64(h.NetBytesRecv - prev.NetBytesRecv) / deltaT)
+			} else {
+				txHist = append(txHist, 0)
+				rxHist = append(rxHist, 0)
+			}
+		} else {
+			txHist = append(txHist, 0)
+			rxHist = append(rxHist, 0)
+		}
 	}
 
 	// 1. Search Bar (Full width)
@@ -787,13 +805,23 @@ func (m DashboardModel) View() string {
 		}
 	}
 
-	netStr := fmt.Sprintf("TX: %s/s | RX: %s/s", formatBytes(txRate), formatBytes(rxRate))
+	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
+	innerSparkWidth := sparkWidth - 2
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n",
+	txSpark := drawSparkline(txHist, innerSparkWidth, 1, "117", 0.0)
+	rxSpark := drawSparkline(rxHist, innerSparkWidth, 1, "42", 0.0)
+	
+	txContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("TX:"), formatBytes(txRate), txSpark)
+	rxContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("RX:"), formatBytes(rxRate), rxSpark)
+	
+	txBox := netBoxStyle.Render(txContent)
+	rxBox := netBoxStyle.Render(rxContent)
+
+	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n",
 		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
 		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
 		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
-		titleStyle.Render("NETWORK:"), statStyle.Render(netStr),
+		titleStyle.Render("NETWORK:"), txBox, rxBox,
 	)
 	
 	// Top 5 Hogs
