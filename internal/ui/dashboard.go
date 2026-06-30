@@ -821,13 +821,13 @@ func (m DashboardModel) View() string {
 		}
 
 		info := fmt.Sprintf("%s %s\n\n%s %d\n\n%s %s\n\n%s %s (PID: %d)\n\n%s %d\n\n%s %d\n\n%s %s\n\n%s %s\n\n%s %.2f%%\n\n%s %.2f%% (%d MB)\n\n%s %s\n\n%s %s\n\n%s %s\n\n%s %.2fs (User) / %.2fs (Sys)",
-			titleStyle.Render("Name:"), statStyle.Render(m.selectedProcess.Name),
+			titleStyle.Render("NAME:"), statStyle.Render(m.selectedProcess.Name),
 			titleStyle.Render("PID:"), m.selectedProcess.PID,
-			titleStyle.Render("User:"), m.selectedProcess.User,
-			titleStyle.Render("Parent:"), statStyle.Render(m.selectedParentName), m.selectedProcess.PPID,
-			titleStyle.Render("Children:"), m.selectedChildrenCount,
-			titleStyle.Render("Threads:"), m.selectedProcess.NumThreads,
-			titleStyle.Render("Sockets:"), func() string {
+			titleStyle.Render("USER:"), m.selectedProcess.User,
+			titleStyle.Render("PARENT:"), statStyle.Render(m.selectedParentName), m.selectedProcess.PPID,
+			titleStyle.Render("CHILDREN:"), m.selectedChildrenCount,
+			titleStyle.Render("THREADS:"), m.selectedProcess.NumThreads,
+			titleStyle.Render("SOCKETS:"), func() string {
 				if m.selectedProcess.NumSockets == -1 {
 					return "-"
 				}
@@ -841,13 +841,13 @@ func (m DashboardModel) View() string {
 				return fmt.Sprintf("%d (TCP: %d, UDP: %d, UNIX: %d, Other: %d)",
 					m.selectedProcess.NumSockets, m.selectedProcess.NumTCPSockets, m.selectedProcess.NumUDPSockets, m.selectedProcess.NumUNIXSockets, otherSockets)
 			}(),
-			titleStyle.Render("Status:"), m.selectedProcess.Status,
-			titleStyle.Render("CPU Usage:"), m.selectedProcess.CPUPercentage,
-			titleStyle.Render("Mem Usage:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
-			titleStyle.Render("Executable:"), exePath,
-			titleStyle.Render("Command:"), cmdLine,
-			titleStyle.Render("Wall Clock (Uptime):"), uptime,
-			titleStyle.Render("CPU Time:"), m.selectedProcess.CPUTimeUser, m.selectedProcess.CPUTimeSystem,
+			titleStyle.Render("STATUS:"), m.selectedProcess.Status,
+			titleStyle.Render("CPU USAGE:"), m.selectedProcess.CPUPercentage,
+			titleStyle.Render("MEM USAGE:"), m.selectedProcess.MemPercentage, m.selectedProcess.MemBytes/1024/1024,
+			titleStyle.Render("EXECUTABLE:"), exePath,
+			titleStyle.Render("COMMAND:"), cmdLine,
+			titleStyle.Render("WALL CLOCK (UPTIME):"), uptime,
+			titleStyle.Render("CPU TIME:"), m.selectedProcess.CPUTimeUser, m.selectedProcess.CPUTimeSystem,
 		)
 
 		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info)
@@ -909,16 +909,23 @@ func (m DashboardModel) View() string {
 	}
 
 	// 1. Search Bar (Full width)
-	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[/] Search:"), m.searchInput.View()))
+	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[/] SEARCH:"), m.searchInput.View()))
 
 	// 2. Sidebar (Fixed 35 chars)
 	sidebarWidth := 35
 	sparkWidth := sidebarWidth - 4
 
-	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205", 100.0)
-	memSpark := drawSparkline(memHist, sparkWidth, 3, "36", 100.0)
+	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
+	innerSparkWidth := sparkWidth - 2
 
-
+	cpuSpark := drawSparkline(cpuHist, innerSparkWidth, 3, "205", 100.0)
+	memSpark := drawSparkline(memHist, innerSparkWidth, 3, "36", 100.0)
+	
+	cpuContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark)
+	memContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark)
+	
+	cpuBox := netBoxStyle.Render(cpuContent)
+	memBox := netBoxStyle.Render(memContent)
 
 	var txRate, rxRate float64
 	if len(m.history) >= 2 {
@@ -931,9 +938,6 @@ func (m DashboardModel) View() string {
 		}
 	}
 
-	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
-	innerSparkWidth := sparkWidth - 2
-
 	txSpark := drawSparkline(txHist, innerSparkWidth, 1, "117", 0.0)
 	rxSpark := drawSparkline(rxHist, innerSparkWidth, 1, "42", 0.0)
 
@@ -943,9 +947,8 @@ func (m DashboardModel) View() string {
 	txBox := netBoxStyle.Render(txContent)
 	rxBox := netBoxStyle.Render(rxContent)
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n\n",
-		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
-		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
+	sidebarContent := fmt.Sprintf("%s\n%s\n\n%s\n%s\n%s\n\n",
+		cpuBox, memBox,
 		titleStyle.Render("NETWORK:"), txBox, rxBox,
 	)
 
@@ -955,9 +958,9 @@ func (m DashboardModel) View() string {
 	})
 
 	for _, d := range snapshot.Disks {
-		diskLabel := "Disk (" + d.Mountpoint + ")"
+		diskLabel := "DISK (" + d.Mountpoint + ")"
 		if d.Mountpoint == "/" {
-			diskLabel = "System Disk (/)"
+			diskLabel = "SYSTEM DISK (/)"
 		}
 		
 		usedBytes := float64(d.TotalBytes - d.FreeBytes)
@@ -988,7 +991,7 @@ func (m DashboardModel) View() string {
 		topHogs += fmt.Sprintf("%d. %s [%.0f%%C | %.0f%%M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
 	}
 
-	sidebarContent += "\n" + titleStyle.Render("Top 5 Processes:") + "\n" + topHogs
+	sidebarContent += "\n" + titleStyle.Render("TOP 5 PROCESSES:") + "\n" + topHogs
 
 	sidebarBox := currentBoxStyle.Width(sidebarWidth).Height(m.table.Height() + 2).Render(sidebarContent)
 
@@ -1001,11 +1004,11 @@ func (m DashboardModel) View() string {
 	// 5. Footer (Help & Time)
 	var helpText string
 	if m.isSorting {
-		helpText = "[0] Default  [1] PID  [2] Name  [3] CPU  [4] Mem%  [5] MB  [6] Sockets  [Esc] Cancel"
+		helpText = "[0] DEFAULT  [1] PID  [2] NAME  [3] CPU  [4] MEM%  [5] MB  [6] SOCKETS  [Esc] CANCEL"
 	} else if m.searchInput.Focused() {
-		helpText = "[Enter/Down] Apply Filter  •  [ESC] Clear Search  •  [Tab] Change View"
+		helpText = "[Enter/Down] APPLY FILTER  •  [Esc] CLEAR SEARCH  •  [Tab] CHANGE VIEW"
 	} else {
-		helpText = "[Up/Down/j/k] Navigate  •  [Enter] Inspect  •  [/] Search  •  [s] Sort  •  [Tab] Change View  •  [p] Pause  •  [<-/->] Scrub"
+		helpText = "[Up/Down/j/k] NAVIGATE  •  [Enter] INSPECT  •  [/] SEARCH  •  [s] SORT  •  [Tab] CHANGE VIEW  •  [p] PAUSE  •  [<-/->] SCRUB"
 	}
 	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
 
