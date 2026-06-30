@@ -918,18 +918,7 @@ func (m DashboardModel) View() string {
 	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205", 100.0)
 	memSpark := drawSparkline(memHist, sparkWidth, 3, "36", 100.0)
 
-	var maxDisk models.DiskStats
-	for _, d := range snapshot.Disks {
-		if d.UsedPercent > maxDisk.UsedPercent {
-			maxDisk = d
-		}
-	}
-	diskLabel := "System Disk"
-	if maxDisk.Mountpoint != "" {
-		diskLabel = fmt.Sprintf("Disk (%s)", maxDisk.Mountpoint)
-	}
-	diskBar := drawProgressBar(maxDisk.UsedPercent, sparkWidth-2, "208")
-	diskBar = fmt.Sprintf("[%s]", diskBar)
+
 
 	var txRate, rxRate float64
 	if len(m.history) >= 2 {
@@ -954,12 +943,31 @@ func (m DashboardModel) View() string {
 	txBox := netBoxStyle.Render(txContent)
 	rxBox := netBoxStyle.Render(rxContent)
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n\n%s  %.1f%%\n%s\n",
+	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n\n",
 		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
 		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
 		titleStyle.Render("NETWORK:"), txBox, rxBox,
-		titleStyle.Render(diskLabel+":"), maxDisk.UsedPercent, diskBar,
 	)
+
+	// Sort disks alphabetically by mountpoint for consistent UI rendering
+	sort.Slice(snapshot.Disks, func(i, j int) bool {
+		return snapshot.Disks[i].Mountpoint < snapshot.Disks[j].Mountpoint
+	})
+
+	for _, d := range snapshot.Disks {
+		diskLabel := "Disk (" + d.Mountpoint + ")"
+		if d.Mountpoint == "/" {
+			diskLabel = "System Disk (/)"
+		}
+		
+		usedBytes := float64(d.TotalBytes - d.FreeBytes)
+		totalBytes := float64(d.TotalBytes)
+		usageStr := fmt.Sprintf("%.1f%% (%s / %s)", d.UsedPercent, formatBytes(usedBytes), formatBytes(totalBytes))
+		
+		diskBar := drawProgressBar(d.UsedPercent, sparkWidth-2, "208")
+		diskBar = fmt.Sprintf("[%s]", diskBar)
+		sidebarContent += fmt.Sprintf("%s  %s\n%s\n\n", titleStyle.Render(diskLabel+":"), usageStr, diskBar)
+	}
 
 	// Top 5 Hogs
 	topHogs := ""
