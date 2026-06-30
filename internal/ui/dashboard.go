@@ -959,9 +959,14 @@ func (m DashboardModel) View() string {
 		if d.Mountpoint == "/" {
 			diskLabel = "System Disk (/)"
 		}
+		
+		usedBytes := float64(d.TotalBytes - d.FreeBytes)
+		totalBytes := float64(d.TotalBytes)
+		usageStr := fmt.Sprintf("%.1f%% (%s / %s)", d.UsedPercent, formatBytes(usedBytes), formatBytes(totalBytes))
+		
 		diskBar := drawProgressBar(d.UsedPercent, sparkWidth-2, "208")
 		diskBar = fmt.Sprintf("[%s]", diskBar)
-		sidebarContent += fmt.Sprintf("%s  %.1f%%\n%s\n\n", titleStyle.Render(diskLabel+":"), d.UsedPercent, diskBar)
+		sidebarContent += fmt.Sprintf("%s  %s\n%s\n\n", titleStyle.Render(diskLabel+":"), usageStr, diskBar)
 	}
 
 	// Top 5 Hogs
