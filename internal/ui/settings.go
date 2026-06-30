@@ -25,6 +25,15 @@ type configSavedMsg struct {
 	err error
 }
 
+type clearStatusMsg struct{}
+
+func clearStatusCmd() tea.Cmd {
+	return func() tea.Msg {
+		time.Sleep(3 * time.Second)
+		return clearStatusMsg{}
+	}
+}
+
 func fetchConfigCmd(apiPort int) tea.Cmd {
 	return func() tea.Msg {
 		client := http.Client{Timeout: 2 * time.Second}
@@ -202,9 +211,14 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 	case configSavedMsg:
 		if msg.err == nil {
 			m.status = "Configuration pushed to Daemon live!"
+			cmds = append(cmds, clearStatusCmd())
 		} else {
 			m.status = "Error saving config: " + msg.err.Error()
 		}
+		return m, tea.Batch(cmds...)
+
+	case clearStatusMsg:
+		m.status = "Config loaded from daemon."
 		return m, nil
 
 	case tea.KeyMsg:
