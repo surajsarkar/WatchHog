@@ -915,10 +915,17 @@ func (m DashboardModel) View() string {
 	sidebarWidth := 35
 	sparkWidth := sidebarWidth - 4
 
-	cpuSpark := drawSparkline(cpuHist, sparkWidth, 3, "205", 100.0)
-	memSpark := drawSparkline(memHist, sparkWidth, 3, "36", 100.0)
+	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
+	innerSparkWidth := sparkWidth - 2
 
-
+	cpuSpark := drawSparkline(cpuHist, innerSparkWidth, 3, "205", 100.0)
+	memSpark := drawSparkline(memHist, innerSparkWidth, 3, "36", 100.0)
+	
+	cpuContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark)
+	memContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark)
+	
+	cpuBox := netBoxStyle.Render(cpuContent)
+	memBox := netBoxStyle.Render(memContent)
 
 	var txRate, rxRate float64
 	if len(m.history) >= 2 {
@@ -931,9 +938,6 @@ func (m DashboardModel) View() string {
 		}
 	}
 
-	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
-	innerSparkWidth := sparkWidth - 2
-
 	txSpark := drawSparkline(txHist, innerSparkWidth, 1, "117", 0.0)
 	rxSpark := drawSparkline(rxHist, innerSparkWidth, 1, "42", 0.0)
 
@@ -943,9 +947,8 @@ func (m DashboardModel) View() string {
 	txBox := netBoxStyle.Render(txContent)
 	rxBox := netBoxStyle.Render(rxContent)
 
-	sidebarContent := fmt.Sprintf("%s  %.1f%%\n%s\n\n%s  %.1f%%\n%s\n\n%s\n%s\n%s\n\n",
-		titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark,
-		titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark,
+	sidebarContent := fmt.Sprintf("%s\n%s\n\n%s\n%s\n%s\n\n",
+		cpuBox, memBox,
 		titleStyle.Render("NETWORK:"), txBox, rxBox,
 	)
 
