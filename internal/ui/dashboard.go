@@ -212,7 +212,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 		// Total table overhead = 22 chars
 		// Box overhead: 2 border + 2 padding = 4 chars
 		// Total horizontal overhead = 26 chars
-		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 9 - 26
+		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 12 - 26
 		if nameWidth < 10 {
 			nameWidth = 10
 		}
@@ -224,7 +224,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			{Title: "CPU %", Width: 10},
 			{Title: "MEM %", Width: 10},
 			{Title: "MEM (MB)", Width: 12},
-			{Title: "SOCKETS", Width: 9},
+			{Title: "SOCKETS", Width: 12},
 		}
 		m.table.SetColumns(cols)
 
@@ -427,6 +427,16 @@ func (m DashboardModel) updateTable() DashboardModel {
 
 	oldCursor := m.table.Cursor()
 	filter := strings.ToLower(m.searchInput.Value())
+
+	socketsTitle := "SOCKETS"
+	if len(snapshot.Processes) > 0 && snapshot.Processes[0].NumSockets == -1 {
+		socketsTitle = "SOCKETS(OFF)"
+	}
+	cols := m.table.Columns()
+	if len(cols) == 7 && cols[6].Title != socketsTitle {
+		cols[6].Title = socketsTitle
+		m.table.SetColumns(cols)
+	}
 
 	// 1. Filter processes and build map
 	processMap := make(map[int32]*models.ProcessStats)
@@ -829,7 +839,7 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("THREADS:"), m.selectedProcess.NumThreads,
 			titleStyle.Render("SOCKETS:"), func() string {
 				if m.selectedProcess.NumSockets == -1 {
-					return "-"
+					return "DISABLED"
 				}
 				if m.selectedProcess.NumTCPSockets == -1 {
 					return fmt.Sprintf("%d", m.selectedProcess.NumSockets)
