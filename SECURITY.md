@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Currently, only the latest release of Watchtower receives security updates. We highly recommend always running the latest available version.
+Currently, only the latest release of WatchHog receives security updates. We highly recommend always running the latest available version.
 
 | Version | Supported          |
 | ------- | ------------------ |
@@ -11,7 +11,7 @@ Currently, only the latest release of Watchtower receives security updates. We h
 
 ## Reporting a Vulnerability
 
-Security is a priority. If you discover a security vulnerability within Watchtower, please do not disclose it publicly or open a public issue.
+Security is a priority. If you discover a security vulnerability within WatchHog, please do not disclose it publicly or open a public issue.
 
 Instead, please report it via the [GitHub Security Advisory "Report a Vulnerability" feature](https://github.com/surajsarkar/watchtower/security/advisories/new) if enabled, or email the maintainers directly.
 
@@ -19,7 +19,7 @@ Instead, please report it via the [GitHub Security Advisory "Report a Vulnerabil
 To help us resolve the issue quickly, please provide the following details:
 - **Description:** A brief summary of the vulnerability.
 - **Steps to Reproduce:** Exact steps to reproduce the vulnerability, including any configuration files or payloads.
-- **Environment:** The OS, Architecture, and Watchtower version you are using.
+- **Environment:** The OS, Architecture, and WatchHog version you are using.
 - **Impact:** What could an attacker achieve by exploiting this vulnerability?
 
 ### Our Response Process
@@ -31,8 +31,8 @@ To help us resolve the issue quickly, please provide the following details:
 
 ## Known Security Boundaries
 
-Watchtower is designed as a local monitoring tool. 
+WatchHog is designed as a local monitoring tool. 
 - **API Server:** The local API (`127.0.0.1:9099`) does **not** employ authentication out-of-the-box, as it binds exclusively to the loopback interface (`localhost`). It is designed to be interacted with only by the local TUI (`wtop`).
-- **File Permissions:** Watchtower's history logs and config (`~/.watchtower/`) may contain sensitive deployment footprints. Ensure this directory remains properly permissioned (`0700` or `0600` for files) if deployed in a multi-tenant system.
+- **File Permissions:** WatchHog's history logs and config (`~/.watchhog/`) may contain sensitive deployment footprints. Ensure this directory remains properly permissioned (`0700` or `0600` for files) if deployed in a multi-tenant system.
 
-We appreciate your help in keeping Watchtower secure!
+We appreciate your help in keeping WatchHog secure!

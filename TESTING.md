@@ -1,9 +1,9 @@
-# Testing Watchtower
+# Testing WatchHog
 
-This document outlines the testing philosophy, instructions, and specific edge-cases covered in the Watchtower test suite. If you are contributing PRs, your code must pass these tests, and any new features must include corresponding test coverage.
+This document outlines the testing philosophy, instructions, and specific edge-cases covered in the WatchHog test suite. If you are contributing PRs, your code must pass these tests, and any new features must include corresponding test coverage.
 
 ## Philosophy
-Watchtower is a system daemon that runs with elevated privileges to access OS-level metrics (`/proc`). Because of this, our testing philosophy is deeply paranoid. We do not just test the "happy path." We actively test against:
+WatchHog is a system daemon that runs with elevated privileges to access OS-level metrics (`/proc`). Because of this, our testing philosophy is deeply paranoid. We do not just test the "happy path." We actively test against:
 - **Concurrency & Data Races**: The daemon is highly concurrent. Tests must ensure no map read/write panics exist.
 - **Resource Exhaustion (DoS)**: Malformed configurations, massive strings, or zero-value bounds that could trigger infinite spin-loops or OOM crashes.
 - **Silent Failures**: Network timeouts (SMTP/Slack) must gracefully recover without crashing the daemon.
@@ -36,7 +36,7 @@ go test ./... -v -race
 
 ### 5. `cmd/watchtower` (Entrypoint)
 - **Configuration Sanitization**: If a user sets `poll_interval` or `top_k` to `0` or negative values, `loadConfig` aggressively overrides them back to safe bounds to prevent the daemon from immediately dropping into a 100% CPU spin-loop (`TestLoadConfig_ZeroValueSanitization`).
-- **File Corruption Recovery**: If `~/.watchtower/config.json` is partially written or corrupted, the daemon falls back to safe defaults rather than panicking on boot.
+- **File Corruption Recovery**: If `~/.watchhog/config.json` is partially written or corrupted, the daemon falls back to safe defaults rather than panicking on boot.
 
 ## Writing Tests (Contributor Guide)
 
@@ -57,11 +57,11 @@ We **do not** use third-party assertion libraries like `testify`. We keep the de
 - If your PR introduces a new feature or endpoint, you must maintain the existing test coverage baseline. PRs that drop overall project coverage will be rejected.
 
 ## End-to-End Metrics Validation
-Because Watchtower is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`).
+Because WatchHog is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`).
 We provide an automated "Shadow Benchmarking" script in `e2e_tests/validator/main.go`.
 
 ### Running the E2E Validator
-1. Start the Watchtower daemon: `go run cmd/watchtower/main.go daemon`
+1. Start the WatchHog daemon: `go run cmd/watchtower/main.go daemon`
 2. Run the validator: `go run e2e_tests/validator/main.go`
 
 The validator will indefinitely poll `/api/status` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), the script outputs a raw context dump (containing full `free` and `cat /proc/stat` states) to `discrepancy_dumps/` to help you perfectly trace the mathematical drift.

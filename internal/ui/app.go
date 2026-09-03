@@ -103,8 +103,8 @@ func (model MainModel) View() string {
 		Foreground(lipgloss.Color("229")).
 		Background(lipgloss.Color("57")).
 		Padding(0, 1).
-		Render(" Watchtower | [Tab] Switch Views | [Q] Quit | [/] Search | [Enter] Inspect ")
-	
+		Render(" WatchHog | [Tab] Switch Views | [Q] Quit | [/] Search | [Enter] Inspect ")
+
 	header += "\n"
 
 	var content string

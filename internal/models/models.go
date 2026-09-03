@@ -3,8 +3,44 @@ package models
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"time"
 )
+
+const (
+	BrandName         = "WatchHog"
+	CLIName           = "watchhog"
+	dataDirName       = ".watchhog"
+	legacyDataDirName = ".watchtower"
+)
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// DataDir returns the user data directory for config and logs.
+// New installs use ~/.watchhog; existing ~/.watchtower installs keep working.
+func DataDir() (string, error) {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+
+	preferred := filepath.Join(homeDir, dataDirName)
+	legacy := filepath.Join(homeDir, legacyDataDirName)
+
+	hogHasData := fileExists(filepath.Join(preferred, "config.json")) || fileExists(filepath.Join(preferred, "history.jsonl"))
+	legacyHasData := fileExists(filepath.Join(legacy, "config.json")) || fileExists(filepath.Join(legacy, "history.jsonl"))
+
+	if hogHasData {
+		return preferred, nil
+	}
+	if legacyHasData {
+		return legacy, nil
+	}
+	return preferred, nil
+}
 
 // ProcessStats holds metric data for a single process.
 // We use JSON tags here so we can easily serialize this into our JSONL log later.

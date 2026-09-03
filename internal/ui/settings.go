@@ -148,7 +148,7 @@ func NewSettingsModel(apiPort int) SettingsModel {
 			t.EchoCharacter = '*'
 		case 15:
 			t.Prompt = " FROM ADDRESS: "
-			t.Placeholder = "watchtower@localhost"
+			t.Placeholder = "watchhog@localhost"
 		case 16:
 			t.Prompt = " TO ADDRESSES (CSV): "
 			t.Placeholder = "dev@company.com"
@@ -385,7 +385,7 @@ func (m SettingsModel) View() string {
 		boxWidth = 60
 	}
 
-	logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
+	logo := logoStyle.Width(boxWidth).Render(watchhogLogo)
 
 	boxHeight := m.height - 11 // Logo height is 7. 7 + (m.height - 11) = m.height - 4 (Identical to Dashboard)
 	if boxHeight < 20 {

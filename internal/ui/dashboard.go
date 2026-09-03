@@ -33,12 +33,12 @@ var (
 			Align(lipgloss.Center)
 )
 
-const watchtowerLogo = `
-██     ██  █████  ████████  ██████ ██   ██ ████████  ██████  ██     ██ ███████ ██████  
-██     ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██     ██ ██      ██   ██ 
-██  █  ██ ███████    ██    ██      ███████    ██    ██    ██ ██  █  ██ █████   ██████  
-██ ███ ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██ ███ ██ ██      ██   ██ 
- ███ ███  ██   ██    ██     ██████ ██   ██    ██     ██████   ███ ███  ███████ ██   ██ 
+const watchhogLogo = `
+██     ██   █████   ████████   ██████  ██   ██  ██   ██   ██████    ██████ 
+██     ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██      
+██  █  ██  ███████     ██     ██       ███████  ███████  ██    ██  ██   ███
+██ ███ ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██    ██
+ ███ ███   ██   ██     ██      ██████  ██   ██  ██   ██   ██████    ██████ 
 `
 
 type metricsReceivedMsg struct {
@@ -169,8 +169,8 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 			m.fetchError = fmt.Errorf("no valid snapshots found in %s", replayFile)
 		}
 	} else {
-		homeDir, _ := os.UserHomeDir()
-		historyPath := filepath.Join(homeDir, ".watchtower", "history.jsonl")
+		dataDir, _ := models.DataDir()
+		historyPath := filepath.Join(dataDir, "history.jsonl")
 		m.history = parseJSONLLastN(historyPath, 500)
 		if len(m.history) > 0 {
 			m.scrubIndex = len(m.history) - 1
@@ -766,11 +766,11 @@ func (m DashboardModel) View() string {
 		if contentWidth < 60 {
 			contentWidth = 60
 		}
-		logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
+		logo := logoStyle.Width(contentWidth).Render(watchhogLogo)
 
 		msg := ""
 		if m.fetchError != nil {
-			msg = fmt.Sprintf("\n\n[!] Error connecting to Daemon: %v\n\nIs the Watchtower daemon running in the background?\nRun 'watchtower daemon' to start it.", m.fetchError)
+			msg = fmt.Sprintf("\n\n[!] Error connecting to Daemon: %v\n\nIs the WatchHog daemon running in the background?\nRun 'watchhog daemon' to start it.", m.fetchError)
 		} else {
 			msg = "\n\n[~] Waiting for metrics from Daemon..."
 		}
@@ -930,10 +930,10 @@ func (m DashboardModel) View() string {
 
 	cpuSpark := drawSparkline(cpuHist, innerSparkWidth, 3, "205", 100.0)
 	memSpark := drawSparkline(memHist, innerSparkWidth, 3, "36", 100.0)
-	
+
 	cpuContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark)
 	memContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark)
-	
+
 	cpuBox := netBoxStyle.Render(cpuContent)
 	memBox := netBoxStyle.Render(memContent)
 
@@ -972,11 +972,11 @@ func (m DashboardModel) View() string {
 		if d.Mountpoint == "/" {
 			diskLabel = "SYSTEM DISK (/)"
 		}
-		
+
 		usedBytes := float64(d.TotalBytes - d.FreeBytes)
 		totalBytes := float64(d.TotalBytes)
 		usageStr := fmt.Sprintf("%.1f%% (%s / %s)", d.UsedPercent, formatBytes(usedBytes), formatBytes(totalBytes))
-		
+
 		diskBar := drawProgressBar(d.UsedPercent, sparkWidth-2, "208")
 		diskBar = fmt.Sprintf("[%s]", diskBar)
 		sidebarContent += fmt.Sprintf("%s  %s\n%s\n\n", titleStyle.Render(diskLabel+":"), usageStr, diskBar)

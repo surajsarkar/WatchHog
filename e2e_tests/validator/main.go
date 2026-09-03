@@ -71,7 +71,7 @@ func getBaselineCPU() (float64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	time.Sleep(2 * time.Second) // Match Watchtower's 2-second default interval
+	time.Sleep(2 * time.Second) // Match WatchHog's 2-second default interval
 	idle2, total2, raw, err := readStat()
 	if err != nil {
 		return 0, "", err
@@ -158,7 +158,7 @@ func dumpContext(metric string, baselineVal, wtVal string, rawContext string) {
 	timestamp := time.Now().Format("2006-01-02_15-04-05")
 	filename := fmt.Sprintf("discrepancy_dumps/%s_%s.txt", metric, timestamp)
 
-	content := fmt.Sprintf("DISCREPANCY DETECTED\nMetric: %s\nBaseline: %s\nWatchtower: %s\n\n--- RAW SYSTEM CONTEXT ---\n%s\n", metric, baselineVal, wtVal, rawContext)
+	content := fmt.Sprintf("DISCREPANCY DETECTED\nMetric: %s\nBaseline: %s\nWatchHog: %s\n\n--- RAW SYSTEM CONTEXT ---\n%s\n", metric, baselineVal, wtVal, rawContext)
 
 	os.WriteFile(filename, []byte(content), 0644)
 }
@@ -170,14 +170,14 @@ func main() {
 	}
 	defer f.Close()
 
-	fmt.Println("Starting Watchtower Automated Metrics Validator...")
+	fmt.Println("Starting WatchHog Automated Metrics Validator...")
 	fmt.Printf("CPU Tolerance: ±%.1f%% | Memory Tolerance: ±%d MB | Net Tolerance: ±%d MB\n", ToleranceCPU, ToleranceMemory/1000000, ToleranceNetwork/1000000)
-	fmt.Println("Comparing Ground Truth (/proc/stat, free, /proc/net/dev, /proc/[pid]/fd) vs Watchtower (/metrics)")
+	fmt.Println("Comparing Ground Truth (/proc/stat, free, /proc/net/dev, /proc/[pid]/fd) vs WatchHog (/metrics)")
 	fmt.Println("--------------------------------------------------")
 
 	fi, _ := f.Stat()
 	if fi.Size() == 0 {
-		f.WriteString("Timestamp,Metric,Baseline,Watchtower,Delta,Result\n")
+		f.WriteString("Timestamp,Metric,Baseline,WatchHog,Delta,Result\n")
 	}
 
 	var checks, failures int
@@ -197,13 +197,13 @@ func main() {
 
 		wt, err := getWatchtowerMetrics()
 		if err != nil {
-			log.Printf("Error getting Watchtower metrics: %v. Is the daemon running?", err)
+			log.Printf("Error getting WatchHog metrics: %v. Is the daemon running?", err)
 			time.Sleep(5 * time.Second)
 			continue
 		}
 
 		// Memory Comparison
-		// Watchtower stores the 'Used' bytes directly in TotalMemoryBytes (this is a naming quirk in Watchtower, but the value is 'Used').
+		// WatchHog stores the 'Used' bytes directly in TotalMemoryBytes (this is a naming quirk, but the value is 'Used').
 		wtMemUsed := wt.TotalMemoryBytes
 
 		memDelta := absDiffUint(baselineMem, wtMemUsed)
