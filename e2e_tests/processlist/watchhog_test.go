@@ -114,7 +114,7 @@ func startDaemon(t *testing.T, root string) (port int, cleanup func()) {
 	if err := os.MkdirAll(dataDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	config := fmt.Sprintf(`{"api_port": %d, "poll_interval": 500000000, "top_k": 5, "enable_socket_tracking": false}`, port)
+	config := fmt.Sprintf(`{"api_port": %d, "poll_interval": 500000000, "top_k": 5, "enable_socket_tracking": false, "ignore_idle": false}`, port)
 	if err := os.WriteFile(filepath.Join(dataDir, "config.json"), []byte(config), 0644); err != nil {
 		t.Fatal(err)
 	}

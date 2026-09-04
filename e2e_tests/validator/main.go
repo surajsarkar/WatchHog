@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/gob"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -134,6 +135,22 @@ func getBaselineProcessSockets(pid int32) (int32, string, error) {
 		}
 	}
 	return sockets, raw.String(), nil
+}
+
+func getWatchhogConfig() (models.Config, error) {
+	resp, err := http.Get("http://localhost:9099/config")
+	if err != nil {
+		return models.Config{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return models.Config{}, fmt.Errorf("GET /config: %s", resp.Status)
+	}
+	var cfg models.Config
+	if err := json.NewDecoder(resp.Body).Decode(&cfg); err != nil {
+		return models.Config{}, err
+	}
+	return cfg, nil
 }
 
 func getWatchtowerMetrics() (*models.ResourceSnapshot, error) {
@@ -356,6 +373,13 @@ loop:
 }
 
 func checkProcessList(f *os.File, wt *models.ResourceSnapshot, checks, failures, processTicks, processFails *int) (result, line string) {
+	if cfg, err := getWatchhogConfig(); err == nil && cfg.IgnoreIdle {
+		*processTicks++
+		*checks++
+		f.WriteString(fmt.Sprintf("%s,ProcessList,%d,%d,0,SKIP (ignore_idle)\n", time.Now().Format(time.RFC3339), 0, len(wt.Processes)))
+		return "SKIP", fmt.Sprintf("ignore_idle=on watchhog=%d", len(wt.Processes))
+	}
+
 	htopProcs, err := processlist.ListHtopProcesses()
 	if err != nil {
 		log.Printf("Error listing htop processes: %v", err)
