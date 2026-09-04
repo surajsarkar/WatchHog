@@ -57,13 +57,27 @@ We **do not** use third-party assertion libraries like `testify`. We keep the de
 - If your PR introduces a new feature or endpoint, you must maintain the existing test coverage baseline. PRs that drop overall project coverage will be rejected.
 
 ## End-to-End Metrics Validation
-Because WatchHog is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`).
-We provide an automated "Shadow Benchmarking" script in `e2e_tests/validator/main.go`.
+Because WatchHog is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`) and that the live process table is complete versus htop.
+
+### Process list completeness
+Every validator tick checks that every process htop would show (kernel threads hidden, userland threads hidden) is present in WatchHog's `/metrics` snapshot. A smoke test that starts its own daemon also lives in `e2e_tests/processlist`.
+
+```bash
+go test ./e2e_tests/processlist -v -count=1
+```
+
+To confirm the list stays complete for a period of time, run the validator against a live daemon:
+
+```bash
+go run ./e2e_tests/validator -duration 10m
+```
+
+Each tick prints `ProcessList=PASS|FAIL (htop=N watchhog=N missing=N)`. When the duration ends (or you hit Ctrl+C), the summary reports how many ticks matched. Exit code 0 means the process list held for the whole run.
 
 ### Running the E2E Validator
-1. Start the WatchHog daemon: `go run cmd/watchtower/main.go daemon`
-2. Run the validator: `go run e2e_tests/validator/main.go`
+1. Start the WatchHog daemon: `go run ./cmd/wtop daemon`
+2. Run the validator: `go run ./e2e_tests/validator -duration 10m`
 
-The validator will indefinitely poll `/api/status` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), the script outputs a raw context dump (containing full `free` and `cat /proc/stat` states) to `discrepancy_dumps/` to help you perfectly trace the mathematical drift.
+The validator polls `/metrics` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), or if any htop process is missing from WatchHog, the script outputs a raw context dump to `discrepancy_dumps/` to help you perfectly trace the drift.
 
 **Mandatory:** Any PR that modifies logic inside `internal/metrics/producer.go` must be accompanied by proof of a clean run of the E2E validator for at least 10 minutes.
