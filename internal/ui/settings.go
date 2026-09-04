@@ -70,6 +70,7 @@ type SettingsModel struct {
 	inputs                []textinput.Model
 	profilingEnabled      bool
 	socketTrackingEnabled bool
+	ignoreIdle            bool
 	slackEnabled          bool
 	emailEnabled          bool
 	focusIndex            int
@@ -86,6 +87,7 @@ func NewSettingsModel(apiPort int) SettingsModel {
 		focusIndex:            0,
 		profilingEnabled:      false,
 		socketTrackingEnabled: false,
+		ignoreIdle:            true,
 		slackEnabled:          false,
 		emailEnabled:          false,
 		apiPort:               apiPort,
@@ -189,6 +191,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 
 			m.profilingEnabled = m.config.EnableProfiling
 			m.socketTrackingEnabled = m.config.EnableSocketTracking
+			m.ignoreIdle = m.config.IgnoreIdle
 
 			m.slackEnabled = m.config.Alerting.Slack.Enabled
 			m.inputs[10].SetValue(m.config.Alerting.Slack.WebhookURL)
@@ -226,12 +229,12 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = 20 // 21 total focusable items (0 to 19)
+				m.focusIndex = 21
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > 20 {
+			if m.focusIndex > 21 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
@@ -240,9 +243,11 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.profilingEnabled = !m.profilingEnabled
 			} else if m.focusIndex == 10 {
 				m.socketTrackingEnabled = !m.socketTrackingEnabled
-			} else if m.focusIndex == 12 {
+			} else if m.focusIndex == 11 {
+				m.ignoreIdle = !m.ignoreIdle
+			} else if m.focusIndex == 13 {
 				m.slackEnabled = !m.slackEnabled
-			} else if m.focusIndex == 14 {
+			} else if m.focusIndex == 15 {
 				m.emailEnabled = !m.emailEnabled
 			}
 		case "enter":
@@ -302,6 +307,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.LogRetentionDays = retentionDays
 				m.config.EnableProfiling = m.profilingEnabled
 				m.config.EnableSocketTracking = m.socketTrackingEnabled
+				m.config.IgnoreIdle = m.ignoreIdle
 
 				m.config.Alerting.Cooldown = time.Duration(cooldownMins * float64(time.Minute))
 				m.config.Alerting.Slack.WebhookURL = slackUrl
@@ -335,16 +341,17 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
 
-	// Map focusIndex (0-17) to textinput index (0-14)
+	// Map focusIndex to textinput index. Gaps are boolean toggles.
 	inputFocusMap := map[int]int{
 		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8,
 		// 9 is Profiling Toggle
 		// 10 is Socket Tracking Toggle
-		11: 9, // Alert Cooldown
-		// 12 is Slack Toggle
-		13: 10,
-		// 14 is Email Toggle
-		15: 11, 16: 12, 17: 13, 18: 14, 19: 15, 20: 16,
+		// 11 is Ignore Idle Toggle
+		12: 9, // Alert Cooldown
+		// 13 is Slack Toggle
+		14: 10,
+		// 15 is Email Toggle
+		16: 11, 17: 12, 18: 13, 19: 14, 20: 15, 21: 16,
 	}
 
 	for i := 0; i < len(m.inputs); i++ {
@@ -413,6 +420,7 @@ func (m SettingsModel) View() string {
 	}
 	b.WriteString(m.renderToggle("PPROF PROFILING:", m.profilingEnabled, m.focusIndex == 9) + "\n")
 	b.WriteString(m.renderToggle("SOCKET TRACKING:", m.socketTrackingEnabled, m.focusIndex == 10) + "\n")
+	b.WriteString(m.renderToggle("IGNORE IDLE:", m.ignoreIdle, m.focusIndex == 11) + "\n")
 
 	b.WriteString(sectionStyle.Render("ALERTS"))
 	b.WriteString("\n")
@@ -420,12 +428,12 @@ func (m SettingsModel) View() string {
 
 	b.WriteString(subSectionStyle.Render("SLACK"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 12) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 13) + "\n")
 	b.WriteString(m.inputs[10].View() + "\n")
 
 	b.WriteString(subSectionStyle.Render("EMAIL"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 14) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 15) + "\n")
 	for i := 11; i < 17; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}

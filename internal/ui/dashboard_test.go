@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func TestDashboardUpdate(t *testing.T) {
 				m.scrubIndex = 0
 			},
 			msgs: []tea.Msg{
-				tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")}, 
+				tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")},
 				tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("\x1b[31;1mboom\x00\x08")},
 			},
 			assertions: func(t *testing.T, m DashboardModel) {
@@ -63,9 +64,9 @@ func TestDashboardUpdate(t *testing.T) {
 				m.isPaused = true
 			},
 			msgs: []tea.Msg{
-				tea.KeyMsg{Type: tea.KeyLeft}, 
 				tea.KeyMsg{Type: tea.KeyLeft},
-				tea.KeyMsg{Type: tea.KeyRight}, 
+				tea.KeyMsg{Type: tea.KeyLeft},
+				tea.KeyMsg{Type: tea.KeyRight},
 				tea.KeyMsg{Type: tea.KeyRight},
 			},
 			assertions: func(t *testing.T, m DashboardModel) {
@@ -83,8 +84,8 @@ func TestDashboardUpdate(t *testing.T) {
 				m.table.SetCursor(0)
 			},
 			msgs: []tea.Msg{
-				tea.KeyMsg{Type: tea.KeyEnter}, 
-				tea.KeyMsg{Type: tea.KeyEsc},   
+				tea.KeyMsg{Type: tea.KeyEnter},
+				tea.KeyMsg{Type: tea.KeyEsc},
 			},
 			assertions: func(t *testing.T, m DashboardModel) {
 				if m.showPopup {
@@ -103,7 +104,7 @@ func TestDashboardUpdate(t *testing.T) {
 			m.isReplayMode = false
 			m.fetchError = nil
 			m.history = []models.ResourceSnapshot{}
-			
+
 			if tc.setup != nil {
 				tc.setup(&m)
 			}
@@ -139,34 +140,34 @@ func TestProcessMatchesFilter(t *testing.T) {
 		{"fuzzy name match", "chrom", true},
 		{"fuzzy name mismatch", "firefox", false},
 		{"fuzzy user match", "roo", true},
-		
+
 		{"exact user match", "@user:root", true},
 		{"exact user mismatch", "@user:suraj", false},
-		
+
 		{"cpu greater true", "@cpu:>40", true},
 		{"cpu greater false", "@cpu:>50", false},
 		{"cpu less true", "@cpu:<50", true},
 		{"cpu less false", "@cpu:<40", false},
-		
+
 		{"mem greater true", "@mem:>10", true},
 		{"mem greater false", "@mem:>20", false},
 		{"mem less true", "@mem:<15", true},
 		{"mem less false", "@mem:<10", false},
-		
+
 		{"mb greater true", "@mb:>400", true},
 		{"mb greater false", "@mb:>600", false},
 		{"mb less true", "@mb:<600", true},
 		{"mb less false", "@mb:<400", false},
-		
+
 		{"exact pid match", "@pid:1234", true},
 		{"exact pid mismatch", "@pid:999", false},
-		
+
 		{"sockets greater true", "@sockets:>100", true},
 		{"sockets greater false", "@sockets:>200", false},
 		{"sockets less true", "@sockets:<200", true},
 		{"sockets less false", "@sockets:<100", false},
 		{"sockets massive value panic check", "@sockets:>9999999999999999999999", false}, // Security: Ensure integer overflow in parser doesn't panic
-		
+
 		{"stacking AND logic true", "@user:root @cpu:>40 chrom", true},
 		{"stacking AND logic false", "@user:root @cpu:>50 chrom", false},
 	}
@@ -206,5 +207,114 @@ func TestDashboardUpdate_SortingLogic(t *testing.T) {
 	}
 	if m.sortMode != 3 {
 		t.Fatalf("expected sortMode to be 3, got %d", m.sortMode)
+	}
+}
+
+func TestDashboard_DefaultSortIsFlatHottestFirst(t *testing.T) {
+	m := NewDashboardModel(9099, "")
+	m.history = []models.ResourceSnapshot{{
+		Processes: []models.ProcessStats{
+			{PID: 1, Name: "systemd", CPUPercentage: 0.2, MemBytes: 8 * 1024 * 1024},
+			{PID: 50, PPID: 1, Name: "idle", CPUPercentage: 0.0, MemBytes: 1 * 1024 * 1024},
+			{PID: 100, PPID: 1, Name: "chrome", CPUPercentage: 80.0, MemBytes: 200 * 1024 * 1024},
+		},
+	}}
+	m.scrubIndex = 0
+	m.sortMode = 0
+	m = m.updateTable()
+
+	rows := m.table.Rows()
+	if len(rows) != 3 {
+		t.Fatalf("expected 3 rows, got %d", len(rows))
+	}
+	if rows[0][0] != "100" || rows[0][2] != "chrome" {
+		t.Fatalf("default sort should put hottest child first, got pid=%s name=%s", rows[0][0], rows[0][2])
+	}
+	if strings.Contains(rows[0][2], "├──") || strings.Contains(rows[0][2], "└──") {
+		t.Fatalf("default sort should be flat, got tree prefix in %q", rows[0][2])
+	}
+}
+
+func TestDashboard_CPUSortIsFlatHottestFirst(t *testing.T) {
+	m := NewDashboardModel(9099, "")
+	m.history = []models.ResourceSnapshot{{
+		Processes: []models.ProcessStats{
+			{PID: 1, Name: "systemd", CPUPercentage: 1.0, MemBytes: 8 * 1024 * 1024},
+			{PID: 200, PPID: 1, Name: "hog", CPUPercentage: 55.0, MemBytes: 10 * 1024 * 1024},
+			{PID: 201, PPID: 200, Name: "hog-worker", CPUPercentage: 40.0, MemBytes: 10 * 1024 * 1024},
+		},
+	}}
+	m.scrubIndex = 0
+	m.sortMode = 3
+	m = m.updateTable()
+
+	rows := m.table.Rows()
+	if rows[0][2] != "hog" || rows[1][2] != "hog-worker" {
+		t.Fatalf("CPU sort should be flat hottest-first, got %s then %s", rows[0][2], rows[1][2])
+	}
+}
+
+func TestDashboard_TTogglesTreeAndKeepsSort(t *testing.T) {
+	m := NewDashboardModel(9099, "")
+	m.table.Focus()
+	m.history = []models.ResourceSnapshot{{
+		Processes: []models.ProcessStats{
+			{PID: 1, Name: "systemd", CPUPercentage: 0.2, MemBytes: 8 * 1024 * 1024},
+			{PID: 50, PPID: 1, Name: "idle", CPUPercentage: 0.0, MemBytes: 1 * 1024 * 1024},
+			{PID: 100, PPID: 1, Name: "chrome", CPUPercentage: 80.0, MemBytes: 200 * 1024 * 1024},
+		},
+	}}
+	m.scrubIndex = 0
+	m.sortMode = 3
+	m = m.updateTable()
+
+	flat := m.table.Rows()
+	if flat[0][2] != "chrome" {
+		t.Fatalf("flat CPU list should start with chrome, got %q", flat[0][2])
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	if !m.showTree {
+		t.Fatal("expected showTree after pressing t")
+	}
+	tree := m.table.Rows()
+	if tree[0][2] != "systemd" {
+		t.Fatalf("tree should start at the parent, got %q", tree[0][2])
+	}
+	if !strings.Contains(tree[1][2], "chrome") {
+		t.Fatalf("hottest child should be first under the parent, got %q then %q", tree[1][2], tree[2][2])
+	}
+	if !strings.Contains(tree[1][2], "└──") && !strings.Contains(tree[1][2], "├──") {
+		t.Fatalf("tree view should indent children, got %q", tree[1][2])
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	if m.showTree {
+		t.Fatal("expected flat list after pressing t again")
+	}
+	again := m.table.Rows()
+	if again[0][2] != "chrome" {
+		t.Fatalf("toggling back should restore the sorted flat list, got %q", again[0][2])
+	}
+}
+
+func TestDashboard_PIDSortIsFlatUnlessTree(t *testing.T) {
+	m := NewDashboardModel(9099, "")
+	m.history = []models.ResourceSnapshot{{
+		Processes: []models.ProcessStats{
+			{PID: 1, Name: "systemd", CPUPercentage: 0.1, MemBytes: 8 * 1024 * 1024},
+			{PID: 100, PPID: 1, Name: "chrome", CPUPercentage: 80.0, MemBytes: 200 * 1024 * 1024},
+		},
+	}}
+	m.scrubIndex = 0
+	m.sortMode = 1
+	m = m.updateTable()
+
+	rows := m.table.Rows()
+	if rows[0][0] != "1" || rows[1][0] != "100" {
+		t.Fatalf("PID sort should be a flat PID order, got %s then %s", rows[0][0], rows[1][0])
+	}
+	if strings.Contains(rows[1][2], "└──") || strings.Contains(rows[1][2], "├──") {
+		t.Fatalf("PID sort should not force the tree, got %q", rows[1][2])
 	}
 }

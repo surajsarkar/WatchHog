@@ -23,7 +23,7 @@ func TestSettingsUpdate(t *testing.T) {
 		assertions func(t *testing.T, m SettingsModel, cmds []tea.Cmd)
 	}{
 		{
-			name: "core logic: ingest config and populate inputs",
+			name:  "core logic: ingest config and populate inputs",
 			setup: func(m *SettingsModel) {},
 			msgs: []tea.Msg{
 				configReceivedMsg{config: baseConfig, err: nil},
@@ -41,18 +41,46 @@ func TestSettingsUpdate(t *testing.T) {
 			name: "ui flow: navigation and boolean toggles",
 			setup: func(m *SettingsModel) {
 				m.slackEnabled = false
-				m.focusIndex = 11 // before slack toggle
+				m.ignoreIdle = true
+				m.focusIndex = 12 // cooldown, before slack toggle
 			},
 			msgs: []tea.Msg{
-				tea.KeyMsg{Type: tea.KeyTab},   // focusIndex goes to 12
+				tea.KeyMsg{Type: tea.KeyTab},   // focusIndex goes to 13
 				tea.KeyMsg{Type: tea.KeySpace}, // toggle slack
 			},
 			assertions: func(t *testing.T, m SettingsModel, cmds []tea.Cmd) {
-				if m.focusIndex != 12 {
-					t.Fatalf("expected focusIndex 12, got %d", m.focusIndex)
+				if m.focusIndex != 13 {
+					t.Fatalf("expected focusIndex 13, got %d", m.focusIndex)
 				}
 				if !m.slackEnabled {
 					t.Fatal("expected slackEnabled to be true")
+				}
+			},
+		},
+		{
+			name: "ui flow: ignore idle toggle",
+			setup: func(m *SettingsModel) {
+				m.ignoreIdle = true
+				m.focusIndex = 11
+			},
+			msgs: []tea.Msg{
+				tea.KeyMsg{Type: tea.KeySpace},
+			},
+			assertions: func(t *testing.T, m SettingsModel, cmds []tea.Cmd) {
+				if m.ignoreIdle {
+					t.Fatal("expected ignoreIdle to turn off")
+				}
+			},
+		},
+		{
+			name:  "core logic: ignore idle loads from daemon config",
+			setup: func(m *SettingsModel) {},
+			msgs: []tea.Msg{
+				configReceivedMsg{config: models.Config{IgnoreIdle: false}, err: nil},
+			},
+			assertions: func(t *testing.T, m SettingsModel, cmds []tea.Cmd) {
+				if m.ignoreIdle {
+					t.Fatal("expected ignoreIdle false from config")
 				}
 			},
 		},
@@ -78,7 +106,7 @@ func TestSettingsUpdate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewSettingsModel(9099)
-			
+
 			if tc.setup != nil {
 				tc.setup(&m)
 			}

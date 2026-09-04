@@ -94,6 +94,7 @@ type DashboardModel struct {
 	apiPort               int
 	isSorting             bool
 	sortMode              int
+	showTree              bool
 }
 
 func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
@@ -330,9 +331,16 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			return m, nil
 		}
 
-		if msg.String() == "s" && !m.searchInput.Focused() && !m.showPopup && m.table.Focused() {
-			m.isSorting = true
-			return m, nil
+		if !m.searchInput.Focused() && !m.showPopup && m.table.Focused() {
+			switch msg.String() {
+			case "s":
+				m.isSorting = true
+				return m, nil
+			case "t":
+				m.showTree = !m.showTree
+				m = m.updateTable()
+				return m, nil
+			}
 		}
 
 		// Activate search bar
@@ -448,95 +456,18 @@ func (m DashboardModel) updateTable() DashboardModel {
 		processMap[p.PID] = p
 	}
 
-	// 2. Build adjacency list (children) and identify roots
-	children := make(map[int32][]int32)
-	var roots []int32
-
-	for pid, p := range processMap {
-		// A process is a child if its PPID exists in the filtered map AND is not itself
-		if _, exists := processMap[p.PPID]; exists && p.PPID != pid {
-			children[p.PPID] = append(children[p.PPID], pid)
-		} else {
-			roots = append(roots, pid)
-		}
+	less := func(a, b *models.ProcessStats) bool {
+		return processLess(a, b, m.sortMode)
 	}
 
-	sortFunc := func(pids []int32) {
-		sort.Slice(pids, func(i, j int) bool {
-			p1, p2 := processMap[pids[i]], processMap[pids[j]]
-			switch m.sortMode {
-			case 1:
-				return p1.PID < p2.PID
-			case 2:
-				return strings.ToLower(p1.Name) < strings.ToLower(p2.Name)
-			case 3:
-				if p1.CPUPercentage == p2.CPUPercentage {
-					return p1.PID < p2.PID
-				}
-				return p1.CPUPercentage > p2.CPUPercentage
-			case 4:
-				if p1.MemPercentage == p2.MemPercentage {
-					return p1.PID < p2.PID
-				}
-				return p1.MemPercentage > p2.MemPercentage
-			case 5:
-				if p1.MemBytes == p2.MemBytes {
-					return p1.PID < p2.PID
-				}
-				return p1.MemBytes > p2.MemBytes
-			case 6:
-				if p1.NumSockets == p2.NumSockets {
-					return p1.PID < p2.PID
-				}
-				return p1.NumSockets > p2.NumSockets
-			default:
-				return false
-			}
+	sortPIDs := func(pids []int32) {
+		sort.SliceStable(pids, func(i, j int) bool {
+			return less(processMap[pids[i]], processMap[pids[j]])
 		})
 	}
 
-	if m.sortMode == 0 {
-		// Default tree logic: roots by CPU, children by Mem
-		sort.Slice(roots, func(i, j int) bool {
-			if processMap[roots[i]].CPUPercentage == processMap[roots[j]].CPUPercentage {
-				return processMap[roots[i]].MemBytes > processMap[roots[j]].MemBytes
-			}
-			return processMap[roots[i]].CPUPercentage > processMap[roots[j]].CPUPercentage
-		})
-
-		for _, childPids := range children {
-			sort.Slice(childPids, func(i, j int) bool {
-				if processMap[childPids[i]].MemBytes == processMap[childPids[j]].MemBytes {
-					return childPids[i] < childPids[j]
-				}
-				return processMap[childPids[i]].MemBytes > processMap[childPids[j]].MemBytes
-			})
-		}
-	} else {
-		sortFunc(roots)
-		for _, childPids := range children {
-			sortFunc(childPids)
-		}
-	}
-
-	// 4. Traverse tree and build table rows
 	var rows []table.Row
-	var traverse func(pid int32, depth int, isLast bool, prefix string)
-
-	traverse = func(pid int32, depth int, isLast bool, prefix string) {
-		p := processMap[pid]
-
-		treeChar := ""
-		if depth > 0 {
-			if isLast {
-				treeChar = "└── "
-			} else {
-				treeChar = "├── "
-			}
-		}
-
-		name := prefix + treeChar + p.Name
-
+	appendRow := func(p *models.ProcessStats, name string) {
 		rows = append(rows, table.Row{
 			fmt.Sprintf("%d", p.PID),
 			p.User,
@@ -551,23 +482,63 @@ func (m DashboardModel) updateTable() DashboardModel {
 				return fmt.Sprintf("%d", p.NumSockets)
 			}(),
 		})
-
-		childPids := children[pid]
-		for i, childPID := range childPids {
-			newPrefix := prefix
-			if depth > 0 {
-				if isLast {
-					newPrefix += "    "
-				} else {
-					newPrefix += "│   "
-				}
-			}
-			traverse(childPID, depth+1, i == len(childPids)-1, newPrefix)
-		}
 	}
 
-	for _, rootPID := range roots {
-		traverse(rootPID, 0, false, "")
+	if m.showTree {
+		children := make(map[int32][]int32)
+		var roots []int32
+		for pid, p := range processMap {
+			if _, exists := processMap[p.PPID]; exists && p.PPID != pid {
+				children[p.PPID] = append(children[p.PPID], pid)
+			} else {
+				roots = append(roots, pid)
+			}
+		}
+		sortPIDs(roots)
+		for pid, childPids := range children {
+			sortPIDs(childPids)
+			children[pid] = childPids
+		}
+
+		var traverse func(pid int32, depth int, isLast bool, prefix string)
+		traverse = func(pid int32, depth int, isLast bool, prefix string) {
+			p := processMap[pid]
+			treeChar := ""
+			if depth > 0 {
+				if isLast {
+					treeChar = "└── "
+				} else {
+					treeChar = "├── "
+				}
+			}
+			appendRow(p, prefix+treeChar+p.Name)
+
+			childPids := children[pid]
+			for i, childPID := range childPids {
+				newPrefix := prefix
+				if depth > 0 {
+					if isLast {
+						newPrefix += "    "
+					} else {
+						newPrefix += "│   "
+					}
+				}
+				traverse(childPID, depth+1, i == len(childPids)-1, newPrefix)
+			}
+		}
+		for _, rootPID := range roots {
+			traverse(rootPID, 0, false, "")
+		}
+	} else {
+		pids := make([]int32, 0, len(processMap))
+		for pid := range processMap {
+			pids = append(pids, pid)
+		}
+		sortPIDs(pids)
+		for _, pid := range pids {
+			p := processMap[pid]
+			appendRow(p, p.Name)
+		}
 	}
 
 	m.table.SetRows(rows)
@@ -579,6 +550,43 @@ func (m DashboardModel) updateTable() DashboardModel {
 	}
 
 	return m
+}
+
+func processLess(a, b *models.ProcessStats, sortMode int) bool {
+	switch sortMode {
+	case 1:
+		return a.PID < b.PID
+	case 2:
+		an, bn := strings.ToLower(a.Name), strings.ToLower(b.Name)
+		if an == bn {
+			return a.PID < b.PID
+		}
+		return an < bn
+	case 4:
+		if a.MemPercentage == b.MemPercentage {
+			return a.PID < b.PID
+		}
+		return a.MemPercentage > b.MemPercentage
+	case 5:
+		if a.MemBytes == b.MemBytes {
+			return a.PID < b.PID
+		}
+		return a.MemBytes > b.MemBytes
+	case 6:
+		if a.NumSockets == b.NumSockets {
+			return a.PID < b.PID
+		}
+		return a.NumSockets > b.NumSockets
+	default:
+		// 0 DEFAULT and 3 CPU: hottest first, then memory, then PID.
+		if a.CPUPercentage == b.CPUPercentage {
+			if a.MemBytes == b.MemBytes {
+				return a.PID < b.PID
+			}
+			return a.MemBytes > b.MemBytes
+		}
+		return a.CPUPercentage > b.CPUPercentage
+	}
 }
 
 func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
@@ -1018,7 +1026,11 @@ func (m DashboardModel) View() string {
 	} else if m.searchInput.Focused() {
 		helpText = "[Enter/Down] APPLY FILTER  •  [Esc] CLEAR SEARCH  •  [Tab] CHANGE VIEW"
 	} else {
-		helpText = "[Up/Down/j/k] NAVIGATE  •  [Enter] INSPECT  •  [/] SEARCH  •  [s] SORT  •  [Tab] CHANGE VIEW  •  [p] PAUSE  •  [<-/->] SCRUB"
+		treeHint := "[t] TREE"
+		if m.showTree {
+			treeHint = "[t] FLAT"
+		}
+		helpText = "[Up/Down/j/k] NAVIGATE  •  [Enter] INSPECT  •  [/] SEARCH  •  [s] SORT  •  " + treeHint + "  •  [p] PAUSE  •  [<-/->] SCRUB"
 	}
 	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
 
