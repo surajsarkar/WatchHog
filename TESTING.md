@@ -34,7 +34,7 @@ go test ./... -v -race
 - **ANSI Injection**: The UI explicitly tests for control-character scrubbing so process names with malicious bash escape sequences cannot break the terminal layout or execute code (`TestDashboardModel_ANSIEscapes`).
 - **OOB Panics**: Form interactions and list selections are tested against Out-Of-Bounds (OOB) array panics when no data is present.
 
-### 5. `cmd/watchtower` (Entrypoint)
+### 5. `cmd/wtop` (Entrypoint)
 - **Configuration Sanitization**: If a user sets `poll_interval` or `top_k` to `0` or negative values, `loadConfig` aggressively overrides them back to safe bounds to prevent the daemon from immediately dropping into a 100% CPU spin-loop (`TestLoadConfig_ZeroValueSanitization`).
 - **File Corruption Recovery**: If `~/.watchhog/config.json` is partially written or corrupted, the daemon falls back to safe defaults rather than panicking on boot.
 

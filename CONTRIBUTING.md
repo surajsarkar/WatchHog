@@ -93,7 +93,7 @@ graph TD
 ## How to Contribute
 1. **Fork and Clone**: Fork the repository and clone it to your local machine.
 2. **Setup**: Run `go mod tidy` to ensure all dependencies are installed.
-3. **Build**: Run `go build -o watchhog ./cmd/watchtower` to compile the binary.
+3. **Build**: Run `go build -o watchhog ./cmd/wtop` to compile the binary.
 4. **Unit Tests**: Run the unit test suite via `go test ./... -v -race`.
 5. **E2E Metrics Validation**: If modifying metric logic, run the continuous E2E validator (`go run e2e_tests/validator/main.go`) to ensure parity with native Linux commands. See `TESTING.md` for details.
 6. **Manual Test**: Run `./watchhog daemon` in one terminal and `./watchhog ui` in another to visually test your changes.
