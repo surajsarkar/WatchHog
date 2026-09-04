@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"testing"
 	tea "github.com/charmbracelet/bubbletea"
+	"testing"
 )
 
 func TestAppUpdate(t *testing.T) {
@@ -44,7 +44,7 @@ func TestAppUpdate(t *testing.T) {
 			// Reset fetch errors from dummy read
 			m.dashboard.fetchError = nil
 			m.dashboard.isReplayMode = false
-			
+
 			var updated tea.Model = m
 			for _, msg := range tc.msgs {
 				updated, _ = updated.Update(msg)

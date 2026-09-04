@@ -173,6 +173,16 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		inputWidth := msg.Width - 28
+		if inputWidth < 10 {
+			inputWidth = 10
+		}
+		if inputWidth > 60 {
+			inputWidth = 60
+		}
+		for i := range m.inputs {
+			m.inputs[i].Width = inputWidth
+		}
 		return m, nil
 
 	case configReceivedMsg:
@@ -387,16 +397,26 @@ func (m SettingsModel) renderToggle(label string, enabled bool, focused bool) st
 }
 
 func (m SettingsModel) View() string {
-	boxWidth := m.width - 4
-	if boxWidth < 60 {
-		boxWidth = 60
+	boxWidth := m.width - 2
+	if boxWidth < 20 {
+		boxWidth = 20
+	}
+	if m.width > 0 && boxWidth > m.width {
+		boxWidth = m.width
 	}
 
-	logo := logoStyle.Width(boxWidth).Render(watchhogLogo)
+	logo := renderBrand(boxWidth)
+	logoLines := 1
+	if boxWidth >= 72 {
+		logoLines = 6
+	}
 
-	boxHeight := m.height - 11 // Logo height is 7. 7 + (m.height - 11) = m.height - 4 (Identical to Dashboard)
-	if boxHeight < 20 {
-		boxHeight = 20
+	boxHeight := m.height - logoLines - 4
+	if boxHeight < 8 {
+		boxHeight = 8
+	}
+	if m.height > 0 && boxHeight > m.height-2 {
+		boxHeight = m.height - 2
 	}
 
 	box := lipgloss.NewStyle().
@@ -443,9 +463,12 @@ func (m SettingsModel) View() string {
 	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), status)
 	formBox := box.Render(content)
 
-	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).Align(lipgloss.Center).Render("[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
+	helpText := "[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon"
+	if boxWidth < 64 {
+		helpText = "[↑↓]  [Space] Toggle  [Enter] Save"
+	}
+	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).MaxWidth(boxWidth).Align(lipgloss.Center).Render(helpText)
 
 	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
-
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
+	return clampView(mainView, m.width, m.height)
 }

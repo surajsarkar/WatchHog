@@ -4,7 +4,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 type activeView int
@@ -99,21 +98,12 @@ func (model MainModel) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (model MainModel) View() string {
-	header := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("229")).
-		Background(lipgloss.Color("57")).
-		Padding(0, 1).
-		Render(" WatchHog | [Tab] Switch Views | [Q] Quit | [/] Search | [Enter] Inspect ")
-
-	header += "\n"
-
-	var content string
 	switch model.currentView {
 	case viewLiveDashboard:
-		content = model.dashboard.View()
+		return model.dashboard.View()
 	case viewSettings:
-		content = model.settings.View()
+		return model.settings.View()
+	default:
+		return ""
 	}
-
-	return header + content
 }
