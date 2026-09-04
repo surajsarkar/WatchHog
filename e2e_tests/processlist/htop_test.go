@@ -110,12 +110,22 @@ func TestStartTime_InitIsInThePast(t *testing.T) {
 func TestMissingFromSnapshot_SkipsYoungProcesses(t *testing.T) {
 	htop := []Proc{{PID: 1, Name: "init"}}
 	seen := map[int32]struct{}{}
-	// Snapshot is from boot-era; pid 1 is older than grace, so it still counts as missing.
-	missing := MissingFromSnapshot(htop, seen, time.Now().Add(-time.Hour))
-	if len(missing) != 1 || missing[0].PID != 1 {
-		t.Fatalf("expected pid 1 missing against an old snapshot, got %+v", missing)
+
+	started, err := startTime(1)
+	if err != nil {
+		t.Skipf("pid 1 start time unavailable: %v", err)
 	}
-	// Snapshot is "now": pid 1 started long before this, still missing.
-	// A process started after the snapshot should be skipped — covered by startTime
-	// filtering in MissingFromSnapshot when started.After(snapshot - grace).
+
+	// Snapshot taken at pid 1's start: still inside SnapshotGrace, so not a gap.
+	young := MissingFromSnapshot(htop, seen, started)
+	if len(young) != 0 {
+		t.Fatalf("pid 1 should be skipped as young against a snapshot at its start, got %+v", young)
+	}
+
+	// Snapshot taken now: pid 1 is older than grace on any machine that has
+	// been up more than a few seconds, including freshly booted CI VMs.
+	missing := MissingFromSnapshot(htop, seen, time.Now())
+	if len(missing) != 1 || missing[0].PID != 1 {
+		t.Fatalf("expected pid 1 missing against a current snapshot, got %+v", missing)
+	}
 }

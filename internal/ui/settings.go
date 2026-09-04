@@ -405,11 +405,8 @@ func (m SettingsModel) View() string {
 		boxWidth = m.width
 	}
 
-	logo := renderBrand(boxWidth)
+	logo := logoStyle.Width(boxWidth).MaxWidth(boxWidth).Render(models.BrandName)
 	logoLines := 1
-	if boxWidth >= 72 {
-		logoLines = 6
-	}
 
 	boxHeight := m.height - logoLines - 4
 	if boxHeight < 8 {

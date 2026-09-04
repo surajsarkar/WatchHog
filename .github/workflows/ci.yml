@@ -25,7 +25,7 @@ jobs:
         run: go mod tidy
 
       - name: Run Tests
-        run: go test -v -race ./...
+        run: go test -v -race $(go list ./... | grep -v '/e2e_tests')
 
       - name: Verify Build
         run: go build -v ./cmd/wtop

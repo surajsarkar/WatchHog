@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -123,5 +124,18 @@ func TestSettingsUpdate(t *testing.T) {
 
 			tc.assertions(t, updated, allCmds)
 		})
+	}
+}
+
+func TestSettingsView_UsesWatchHogBrand(t *testing.T) {
+	m := NewSettingsModel(9099)
+	m.width = 100
+	m.height = 40
+	view := m.View()
+	if !strings.Contains(view, "WatchHog") {
+		t.Fatal("settings page should show WatchHog")
+	}
+	if strings.Contains(view, "Watchtower") || strings.Contains(view, "WATCHTOWER") || strings.Contains(view, "WATCHHOG") {
+		t.Fatal("settings page should not show the old all-caps or Watchtower brand")
 	}
 }
