@@ -24,7 +24,7 @@
         <g id="card1">
             <rect width="400" height="150" rx="16" fill="#161b22" stroke="#30363d" stroke-width="1" />
             <text x="200" y="35" class="review-text" text-anchor="middle">"We had random memory spikes crashing</text>
-            <text x="200" y="55" class="review-text" text-anchor="middle">our instances. Watchtower caught</text>
+            <text x="200" y="55" class="review-text" text-anchor="middle">our instances. WatchHog caught</text>
             <text x="200" y="75" class="review-text" text-anchor="middle">the rogue process instantly."</text>
             
             <circle cx="150" cy="115" r="14" fill="#238636" />
@@ -46,7 +46,7 @@
         <g id="card4">
             <rect width="400" height="150" rx="16" fill="#161b22" stroke="#30363d" stroke-width="1" />
             <text x="200" y="35" class="review-text" text-anchor="middle">"A bad deploy caused a massive DB</text>
-            <text x="200" y="55" class="review-text" text-anchor="middle">connection leak. Watchtower's socket</text>
+            <text x="200" y="55" class="review-text" text-anchor="middle">connection leak. WatchHog's socket</text>
             <text x="200" y="75" class="review-text" text-anchor="middle">tracking caught the culprit instantly."</text>
             
             <circle cx="130" cy="115" r="14" fill="#1f6feb" />

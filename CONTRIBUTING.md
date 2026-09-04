@@ -1,17 +1,17 @@
-# Contributing to Watchtower
+# Contributing to WatchHog
 
-We welcome contributions to Watchtower! This guide will help you understand the architecture and how to contribute to the project.
+We welcome contributions to WatchHog! This guide will help you understand the architecture and how to contribute to the project.
 
 ## Architecture
 
-Watchtower is designed as a strict Client-Server model, compiled into a single binary for effortless deployment.
+WatchHog is designed as a strict Client-Server model, compiled into a single binary for effortless deployment.
 
 ```text
   +-----------------------------------------------------------------------------+
-  |                              WATCHTOWER BINARY                              |
+  |                               WATCHHOG BINARY                               |
   +-----------------------------------------------------------------------------+
                |                                                 |
-      [ watchtower daemon ]                             [ watchtower ui ]
+      [ watchhog daemon ]                                 [ watchhog ui ]
                |                                                 |
                v                                                 v
   +-------------------------+                     +-----------------------------+
@@ -35,7 +35,7 @@ Watchtower is designed as a strict Client-Server model, compiled into a single b
     |          v                                  |  |   Replayer Tab        |  |
     |   +-----------------------+                 |  +-----------------------+  |
     |   |     LOG ROTATOR       |                 |              ^              |
-    |   | (~/.watchtower/       |                 +--------------|--------------+
+    |   | (~/.watchhog/         |                 +--------------|--------------+
     |   |   history.jsonl)      | <==============================+ (File Read)
     |   +-----------------------+
     v
@@ -93,10 +93,10 @@ graph TD
 ## How to Contribute
 1. **Fork and Clone**: Fork the repository and clone it to your local machine.
 2. **Setup**: Run `go mod tidy` to ensure all dependencies are installed.
-3. **Build**: Run `go build -o watchtower ./cmd/watchtower` to compile the binary.
+3. **Build**: Run `go build -o watchhog ./cmd/wtop` to compile the binary.
 4. **Unit Tests**: Run the unit test suite via `go test ./... -v -race`.
 5. **E2E Metrics Validation**: If modifying metric logic, run the continuous E2E validator (`go run e2e_tests/validator/main.go`) to ensure parity with native Linux commands. See `TESTING.md` for details.
-6. **Manual Test**: Run `./watchtower daemon` in one terminal and `./watchtower ui` in another to visually test your changes.
+6. **Manual Test**: Run `./watchhog daemon` in one terminal and `./watchhog ui` in another to visually test your changes.
 7. **Submit a PR**: Create a pull request with a detailed description of your changes.
 
 ### Commit Message Guidelines

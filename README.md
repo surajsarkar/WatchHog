@@ -1,10 +1,12 @@
 <div align="center">
+<img src="docs/assets/logo.svg" width="72" alt="WatchHog">
+
 <pre>
-██     ██  █████  ████████  ██████ ██   ██ ████████  ██████  ██     ██ ███████ ██████  
-██     ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██     ██ ██      ██   ██ 
-██  █  ██ ███████    ██    ██      ███████    ██    ██    ██ ██  █  ██ █████   ██████  
-██ ███ ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██ ███ ██ ██      ██   ██ 
- ███ ███  ██   ██    ██     ██████ ██   ██    ██     ██████   ███ ███  ███████ ██   ██ 
+██     ██   █████   ████████   ██████  ██   ██  ██   ██   ██████    ██████ 
+██     ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██      
+██  █  ██  ███████     ██     ██       ███████  ███████  ██    ██  ██   ███
+██ ███ ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██    ██
+ ███ ███   ██   ██     ██      ██████  ██   ██  ██   ██   ██████    ██████ 
 </pre>
 
 **A low-overhead, highly concurrent system monitor and alerting daemon.**
@@ -12,9 +14,9 @@
 
 ---
 
-Watchtower is a highly concurrent, low-overhead system monitor and alerting daemon built in Go. It tracks CPU usage, memory consumption, and identifies specific resource-hogging processes in real-time.
+WatchHog is a highly concurrent, low-overhead system monitor and alerting daemon built in Go. It tracks CPU usage, memory consumption, and identifies specific resource-hogging processes in real-time.
 
-Unlike traditional monitors that only provide dashboards, Watchtower includes an alerting engine and a structured historical log designed for "time-travel" debugging—allowing you to see exactly which process crashed your server at 3:00 AM.
+Unlike traditional monitors that only provide dashboards, WatchHog includes an alerting engine and a structured historical log designed for "time-travel" debugging, allowing you to see exactly which process crashed your server at 3:00 AM.
 
 <p align="center">
   <img src="./reviews.svg" alt="Reviews Carousel" width="100%">
@@ -30,13 +32,13 @@ Unlike traditional monitors that only provide dashboards, Watchtower includes an
 
 ## The Origin Story
 
-Watchtower was born out of sheer frustration. Working at a startup with a resource-constrained 8GB testing EC2 instance, we kept experiencing random memory spikes that would lock up the server completely. We’d be forced to hard-restart it, losing all our testing data in the process.
+WatchHog was born out of sheer frustration. Working at a startup with a resource-constrained 8GB testing EC2 instance, we kept experiencing random memory spikes that would lock up the server completely. We’d be forced to hard-restart it, losing all our testing data in the process.
 
 We enabled AWS CloudWatch and eventually tried Prometheus, but we hit a wall. They provided beautiful dashboards showing *that* memory was spiking, but they gave us absolutely no clue as to *what specific process* was actually causing the hog. 
 
 Out of desperation, I wrote a crude polling script that would monitor the instance and, upon crossing a threshold, fire an email to the dev team with a log of the top resource-consuming processes. It instantly solved our problem and helped us catch the memory leaks. 
 
-Watchtower is the structured, open-source, compiled Go version of that life-saving script—built so no other team has to blindly guess what is crashing their servers at 3:00 AM.
+WatchHog is the structured, open-source, compiled Go version of that life-saving script, built so no other team has to blindly guess what is crashing their servers at 3:00 AM.
 
 ## Features
 
@@ -47,7 +49,7 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 - **Hierarchical Process Inspector**: View a unified process tree to identify parent-child relationships and see detailed execution metrics like Uptime, User/Sys CPU Time, and Threads.
 - **Advanced Query Engine**: The TUI includes a powerful search bar with a built-in query language. Stack filters like `@cpu:>10 @mem:<50 @user:root` with instant autocomplete to isolate exact processes in milliseconds.
 - **Dynamic Hot-Swapping**: Update thresholds, notification cooldowns, and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
-- **Persistent State**: Configurations and logs are cleanly stored in `~/.watchtower/`.
+- **Persistent State**: On first run, WatchHog creates `~/.watchhog/` in your home directory for config and logs.
 - **Log Rotation & GC**: Historical JSONL logs are automatically capped at 5MB, rotated, and cleaned up by a Garbage Collector after a configurable retention period.
 - **Time-Travel Debugging**: Writes a continuous `JSONL` state file. You can replay these logs in the TUI to scrub backward in time and locate resource spikes.
 - **Alert Fatigue Prevention**: Built-in Alert Cooldown engine mutates notifications per category to prevent spam.
@@ -56,7 +58,7 @@ Watchtower is the structured, open-source, compiled Go version of that life-savi
 
 ## Installation
 
-Watchtower provides an automated installation script that detects your OS/Arch, downloads the latest compiled binary, configures it as a background systemd service, and sets up terminal aliases for immediate use.
+WatchHog provides an automated installation script that detects your OS/Arch, downloads the latest compiled binary, configures it as a background systemd service, and sets up terminal aliases for immediate use.
 
 Currently, the install script only supports Linux (x86_64 and arm64).
 
@@ -93,22 +95,24 @@ Interested in contributing? Check out our [Contributing Guide](CONTRIBUTING.md) 
 
 ## Usage
 
+On first run, WatchHog creates `~/.watchhog/` in your home directory and stores `config.json` and `history.jsonl` there.
+
 ### 1. Start the Daemon
 Run the daemon in the background to start monitoring your system and enforcing thresholds.
 ```bash
-./watchtower daemon
+./watchhog daemon
 ```
 *(To enable live performance profiling, run with the `--profile` flag).*
 
 ### 2. Launch the UI
 In a separate terminal session, launch the dashboard to visualize the daemon's live metrics.
 ```bash
-./watchtower ui
+./watchhog ui
 ```
 *Use the `Tab` key to cycle between the Live Dashboard, the Replayer, and Settings.*
 
 ### 3. Profiling (Optional)
-If you ever need to inspect Watchtower's own CPU or memory usage, enable profiling in the Settings UI (or start the daemon with `--profile`) and use Go's standard `pprof` tool:
+If you ever need to inspect WatchHog's own CPU or memory usage, enable profiling in the Settings UI (or start the daemon with `--profile`) and use Go's standard `pprof` tool:
 ```bash
 go tool pprof -http=:8080 http://127.0.0.1:9099/debug/pprof/heap
 ```

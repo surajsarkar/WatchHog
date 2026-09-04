@@ -33,12 +33,12 @@ var (
 			Align(lipgloss.Center)
 )
 
-const watchtowerLogo = `
-██     ██  █████  ████████  ██████ ██   ██ ████████  ██████  ██     ██ ███████ ██████  
-██     ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██     ██ ██      ██   ██ 
-██  █  ██ ███████    ██    ██      ███████    ██    ██    ██ ██  █  ██ █████   ██████  
-██ ███ ██ ██   ██    ██    ██      ██   ██    ██    ██    ██ ██ ███ ██ ██      ██   ██ 
- ███ ███  ██   ██    ██     ██████ ██   ██    ██     ██████   ███ ███  ███████ ██   ██ 
+const watchhogLogo = `
+██     ██   █████   ████████   ██████  ██   ██  ██   ██   ██████    ██████ 
+██     ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██      
+██  █  ██  ███████     ██     ██       ███████  ███████  ██    ██  ██   ███
+██ ███ ██  ██   ██     ██     ██       ██   ██  ██   ██  ██    ██  ██    ██
+ ███ ███   ██   ██     ██      ██████  ██   ██  ██   ██   ██████    ██████ 
 `
 
 type metricsReceivedMsg struct {
@@ -94,6 +94,7 @@ type DashboardModel struct {
 	apiPort               int
 	isSorting             bool
 	sortMode              int
+	showTree              bool
 }
 
 func parseJSONLLastN(path string, n int) []models.ResourceSnapshot {
@@ -139,8 +140,13 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 		table.WithHeight(15),
 	)
 	s := table.DefaultStyles()
-	s.Header = s.Header.BorderStyle(lipgloss.NormalBorder()).BorderForeground(lipgloss.Color("240")).BorderBottom(true).Bold(true)
-	s.Selected = s.Selected.Foreground(lipgloss.Color("229")).Background(lipgloss.Color("57")).Bold(false)
+	s.Header = lipgloss.NewStyle().
+		Bold(true).
+		Padding(0, 1).
+		Border(lipgloss.NormalBorder(), false, false, true, false).
+		BorderForeground(lipgloss.Color("240"))
+	s.Cell = lipgloss.NewStyle().Padding(0, 1)
+	s.Selected = lipgloss.NewStyle().Foreground(lipgloss.Color("229")).Background(lipgloss.Color("57"))
 	t.SetStyles(s)
 
 	ti := textinput.New()
@@ -158,6 +164,7 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 		isReplayMode: replayFile != "",
 		apiPort:      apiPort,
 	}
+	m = m.applyLayout()
 
 	if replayFile != "" {
 		m.isPaused = true
@@ -169,8 +176,8 @@ func NewDashboardModel(apiPort int, replayFile string) DashboardModel {
 			m.fetchError = fmt.Errorf("no valid snapshots found in %s", replayFile)
 		}
 	} else {
-		homeDir, _ := os.UserHomeDir()
-		historyPath := filepath.Join(homeDir, ".watchtower", "history.jsonl")
+		dataDir, _ := models.DataDir()
+		historyPath := filepath.Join(dataDir, "history.jsonl")
 		m.history = parseJSONLLastN(historyPath, 500)
 		if len(m.history) > 0 {
 			m.scrubIndex = len(m.history) - 1
@@ -193,40 +200,7 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-
-		tableHeight := m.height - 8
-		if tableHeight < 5 {
-			tableHeight = 5
-		}
-		m.table.SetHeight(tableHeight)
-
-		contentWidth := m.width - 4
-		sidebarWidth := 35
-		tableWidth := contentWidth - sidebarWidth - 2
-		if tableWidth < 60 {
-			tableWidth = 60
-		}
-
-		// Table overhead: 7 columns = 6 separators + 2 borders = 8 chars
-		// Each column has left/right padding (7 * 2 = 14 chars)
-		// Total table overhead = 22 chars
-		// Box overhead: 2 border + 2 padding = 4 chars
-		// Total horizontal overhead = 26 chars
-		nameWidth := tableWidth - 8 - 12 - 10 - 10 - 12 - 9 - 26
-		if nameWidth < 10 {
-			nameWidth = 10
-		}
-
-		cols := []table.Column{
-			{Title: "PID", Width: 8},
-			{Title: "USER", Width: 12},
-			{Title: "NAME", Width: nameWidth},
-			{Title: "CPU %", Width: 10},
-			{Title: "MEM %", Width: 10},
-			{Title: "MEM (MB)", Width: 12},
-			{Title: "SOCKETS", Width: 9},
-		}
-		m.table.SetColumns(cols)
+		m = m.applyLayout()
 
 	case metricsReceivedMsg:
 		if m.isReplayMode {
@@ -330,9 +304,16 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 			return m, nil
 		}
 
-		if msg.String() == "s" && !m.searchInput.Focused() && !m.showPopup && m.table.Focused() {
-			m.isSorting = true
-			return m, nil
+		if !m.searchInput.Focused() && !m.showPopup && m.table.Focused() {
+			switch msg.String() {
+			case "s":
+				m.isSorting = true
+				return m, nil
+			case "t":
+				m.showTree = !m.showTree
+				m = m.updateTable()
+				return m, nil
+			}
 		}
 
 		// Activate search bar
@@ -418,7 +399,32 @@ func (m DashboardModel) Update(msg tea.Msg) (DashboardModel, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+func (m DashboardModel) applyLayout() DashboardModel {
+	socketsOff := false
+	if len(m.history) > 0 && m.scrubIndex < len(m.history) {
+		procs := m.history[m.scrubIndex].Processes
+		if len(procs) > 0 && procs[0].NumSockets == -1 {
+			socketsOff = true
+		}
+	}
+	l := computeDashLayout(m.width, m.height, socketsOff)
+	m.table.SetHeight(l.tableHeight)
+	m.table.SetColumns(l.columns)
+	inner := l.tableWidth - boxChrome
+	if inner < 8 {
+		inner = 8
+	}
+	m.table.SetWidth(inner)
+	searchWidth := l.contentWidth - 18
+	if searchWidth < 8 {
+		searchWidth = 8
+	}
+	m.searchInput.Width = searchWidth
+	return m
+}
+
 func (m DashboardModel) updateTable() DashboardModel {
+	m = m.applyLayout()
 	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
 		return m
 	}
@@ -438,126 +444,77 @@ func (m DashboardModel) updateTable() DashboardModel {
 		processMap[p.PID] = p
 	}
 
-	// 2. Build adjacency list (children) and identify roots
-	children := make(map[int32][]int32)
-	var roots []int32
-
-	for pid, p := range processMap {
-		// A process is a child if its PPID exists in the filtered map AND is not itself
-		if _, exists := processMap[p.PPID]; exists && p.PPID != pid {
-			children[p.PPID] = append(children[p.PPID], pid)
-		} else {
-			roots = append(roots, pid)
-		}
+	less := func(a, b *models.ProcessStats) bool {
+		return processLess(a, b, m.sortMode)
 	}
 
-	sortFunc := func(pids []int32) {
-		sort.Slice(pids, func(i, j int) bool {
-			p1, p2 := processMap[pids[i]], processMap[pids[j]]
-			switch m.sortMode {
-			case 1:
-				return p1.PID < p2.PID
-			case 2:
-				return strings.ToLower(p1.Name) < strings.ToLower(p2.Name)
-			case 3:
-				if p1.CPUPercentage == p2.CPUPercentage {
-					return p1.PID < p2.PID
-				}
-				return p1.CPUPercentage > p2.CPUPercentage
-			case 4:
-				if p1.MemPercentage == p2.MemPercentage {
-					return p1.PID < p2.PID
-				}
-				return p1.MemPercentage > p2.MemPercentage
-			case 5:
-				if p1.MemBytes == p2.MemBytes {
-					return p1.PID < p2.PID
-				}
-				return p1.MemBytes > p2.MemBytes
-			case 6:
-				if p1.NumSockets == p2.NumSockets {
-					return p1.PID < p2.PID
-				}
-				return p1.NumSockets > p2.NumSockets
-			default:
-				return false
-			}
+	sortPIDs := func(pids []int32) {
+		sort.SliceStable(pids, func(i, j int) bool {
+			return less(processMap[pids[i]], processMap[pids[j]])
 		})
 	}
 
-	if m.sortMode == 0 {
-		// Default tree logic: roots by CPU, children by Mem
-		sort.Slice(roots, func(i, j int) bool {
-			if processMap[roots[i]].CPUPercentage == processMap[roots[j]].CPUPercentage {
-				return processMap[roots[i]].MemBytes > processMap[roots[j]].MemBytes
-			}
-			return processMap[roots[i]].CPUPercentage > processMap[roots[j]].CPUPercentage
-		})
-
-		for _, childPids := range children {
-			sort.Slice(childPids, func(i, j int) bool {
-				if processMap[childPids[i]].MemBytes == processMap[childPids[j]].MemBytes {
-					return childPids[i] < childPids[j]
-				}
-				return processMap[childPids[i]].MemBytes > processMap[childPids[j]].MemBytes
-			})
-		}
-	} else {
-		sortFunc(roots)
-		for _, childPids := range children {
-			sortFunc(childPids)
-		}
-	}
-
-	// 4. Traverse tree and build table rows
 	var rows []table.Row
-	var traverse func(pid int32, depth int, isLast bool, prefix string)
+	cols := m.table.Columns()
+	appendRow := func(p *models.ProcessStats, name string) {
+		rows = append(rows, processRow(p, name, cols))
+	}
 
-	traverse = func(pid int32, depth int, isLast bool, prefix string) {
-		p := processMap[pid]
-
-		treeChar := ""
-		if depth > 0 {
-			if isLast {
-				treeChar = "└── "
+	if m.showTree {
+		children := make(map[int32][]int32)
+		var roots []int32
+		for pid, p := range processMap {
+			if _, exists := processMap[p.PPID]; exists && p.PPID != pid {
+				children[p.PPID] = append(children[p.PPID], pid)
 			} else {
-				treeChar = "├── "
+				roots = append(roots, pid)
 			}
 		}
+		sortPIDs(roots)
+		for pid, childPids := range children {
+			sortPIDs(childPids)
+			children[pid] = childPids
+		}
 
-		name := prefix + treeChar + p.Name
-
-		rows = append(rows, table.Row{
-			fmt.Sprintf("%d", p.PID),
-			p.User,
-			name,
-			fmt.Sprintf("%.1f", p.CPUPercentage),
-			fmt.Sprintf("%.1f", p.MemPercentage),
-			fmt.Sprintf("%d", p.MemBytes/1024/1024),
-			func() string {
-				if p.NumSockets == -1 {
-					return "-"
-				}
-				return fmt.Sprintf("%d", p.NumSockets)
-			}(),
-		})
-
-		childPids := children[pid]
-		for i, childPID := range childPids {
-			newPrefix := prefix
+		var traverse func(pid int32, depth int, isLast bool, prefix string)
+		traverse = func(pid int32, depth int, isLast bool, prefix string) {
+			p := processMap[pid]
+			treeChar := ""
 			if depth > 0 {
 				if isLast {
-					newPrefix += "    "
+					treeChar = "└── "
 				} else {
-					newPrefix += "│   "
+					treeChar = "├── "
 				}
 			}
-			traverse(childPID, depth+1, i == len(childPids)-1, newPrefix)
-		}
-	}
+			appendRow(p, prefix+treeChar+p.Name)
 
-	for _, rootPID := range roots {
-		traverse(rootPID, 0, false, "")
+			childPids := children[pid]
+			for i, childPID := range childPids {
+				newPrefix := prefix
+				if depth > 0 {
+					if isLast {
+						newPrefix += "    "
+					} else {
+						newPrefix += "│   "
+					}
+				}
+				traverse(childPID, depth+1, i == len(childPids)-1, newPrefix)
+			}
+		}
+		for _, rootPID := range roots {
+			traverse(rootPID, 0, false, "")
+		}
+	} else {
+		pids := make([]int32, 0, len(processMap))
+		for pid := range processMap {
+			pids = append(pids, pid)
+		}
+		sortPIDs(pids)
+		for _, pid := range pids {
+			p := processMap[pid]
+			appendRow(p, p.Name)
+		}
 	}
 
 	m.table.SetRows(rows)
@@ -569,6 +526,43 @@ func (m DashboardModel) updateTable() DashboardModel {
 	}
 
 	return m
+}
+
+func processLess(a, b *models.ProcessStats, sortMode int) bool {
+	switch sortMode {
+	case 1:
+		return a.PID < b.PID
+	case 2:
+		an, bn := strings.ToLower(a.Name), strings.ToLower(b.Name)
+		if an == bn {
+			return a.PID < b.PID
+		}
+		return an < bn
+	case 4:
+		if a.MemPercentage == b.MemPercentage {
+			return a.PID < b.PID
+		}
+		return a.MemPercentage > b.MemPercentage
+	case 5:
+		if a.MemBytes == b.MemBytes {
+			return a.PID < b.PID
+		}
+		return a.MemBytes > b.MemBytes
+	case 6:
+		if a.NumSockets == b.NumSockets {
+			return a.PID < b.PID
+		}
+		return a.NumSockets > b.NumSockets
+	default:
+		// 0 DEFAULT and 3 CPU: hottest first, then memory, then PID.
+		if a.CPUPercentage == b.CPUPercentage {
+			if a.MemBytes == b.MemBytes {
+				return a.PID < b.PID
+			}
+			return a.MemBytes > b.MemBytes
+		}
+		return a.CPUPercentage > b.CPUPercentage
+	}
 }
 
 func processMatchesFilter(p *models.ProcessStats, filterStr string) bool {
@@ -751,24 +745,26 @@ func drawProgressBar(percent float64, width int, color string) string {
 }
 
 func (m DashboardModel) View() string {
-	if m.fetchError != nil || (len(m.history) == 0 && !m.isReplayMode) {
-		contentWidth := m.width - 4
-		if contentWidth < 60 {
-			contentWidth = 60
+	socketsOff := false
+	if len(m.history) > 0 && m.scrubIndex < len(m.history) {
+		procs := m.history[m.scrubIndex].Processes
+		if len(procs) > 0 && procs[0].NumSockets == -1 {
+			socketsOff = true
 		}
-		logo := logoStyle.Width(contentWidth).Render(watchtowerLogo)
+	}
+	l := computeDashLayout(m.width, m.height, socketsOff)
 
+	if m.fetchError != nil || (len(m.history) == 0 && !m.isReplayMode) {
+		brand := renderBrand(l.contentWidth)
 		msg := ""
 		if m.fetchError != nil {
-			msg = fmt.Sprintf("\n\n[!] Error connecting to Daemon: %v\n\nIs the Watchtower daemon running in the background?\nRun 'watchtower daemon' to start it.", m.fetchError)
+			msg = fmt.Sprintf("\n[!] Error connecting to Daemon: %v\n\nIs the WatchHog daemon running?\nRun 'watchhog daemon' to start it.", m.fetchError)
 		} else {
-			msg = "\n\n[~] Waiting for metrics from Daemon..."
+			msg = "\n[~] Waiting for metrics from Daemon..."
 		}
-
-		msgStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("204")).Align(lipgloss.Center).Width(contentWidth)
-		mainView := lipgloss.JoinVertical(lipgloss.Left, logo, msgStyle.Render(msg))
-
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
+		msgStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("204")).Align(lipgloss.Center).Width(l.contentWidth).MaxWidth(l.contentWidth)
+		mainView := lipgloss.JoinVertical(lipgloss.Left, brand, msgStyle.Render(msg))
+		return clampView(mainView, m.width, m.height)
 	}
 
 	if len(m.history) == 0 || m.scrubIndex >= len(m.history) {
@@ -779,29 +775,27 @@ func (m DashboardModel) View() string {
 
 	// Popup rendering overlay
 	if m.showPopup {
+		boxWidth := m.width
+		if boxWidth < 20 {
+			boxWidth = 20
+		}
+		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Width(boxWidth).Align(lipgloss.Center).Render("[ESC] back")
+		boxHeight := m.height - lipgloss.Height(help) - 1
+		if boxHeight < 8 {
+			boxHeight = 8
+		}
+
+		innerW := boxWidth - boxBorder - 8 // padding (1, 4)
+		if innerW < 10 {
+			innerW = 10
+		}
+
 		exePath := m.selectedProcess.Exe
-		if len(exePath) > m.width-20 && m.width > 20 {
-			exePath = "..." + exePath[len(exePath)-(m.width-25):] // truncate based on terminal width
-		} else if exePath == "" {
+		if exePath == "" {
 			exePath = "N/A"
+		} else if len(exePath) > innerW {
+			exePath = "..." + exePath[len(exePath)-(innerW-3):]
 		}
-
-		boxWidth := m.width - 4
-		if boxWidth < 60 {
-			boxWidth = 60
-		}
-
-		boxHeight := m.height - 4
-		if boxHeight < 20 {
-			boxHeight = 20
-		}
-
-		popupBox := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("62")).
-			Padding(1, 4).
-			Width(boxWidth).
-			Height(boxHeight)
 
 		title := lipgloss.NewStyle().Foreground(lipgloss.Color("220")).Bold(true).Render("PROCESS INSPECTOR")
 
@@ -812,7 +806,7 @@ func (m DashboardModel) View() string {
 		}
 
 		cmdLine := m.selectedProcess.Cmdline
-		maxCmdLen := boxWidth - 30 // Leave room for margins and label
+		maxCmdLen := innerW - 10
 		if maxCmdLen < 10 {
 			maxCmdLen = 10
 		}
@@ -829,7 +823,7 @@ func (m DashboardModel) View() string {
 			titleStyle.Render("THREADS:"), m.selectedProcess.NumThreads,
 			titleStyle.Render("SOCKETS:"), func() string {
 				if m.selectedProcess.NumSockets == -1 {
-					return "-"
+					return "DISABLED"
 				}
 				if m.selectedProcess.NumTCPSockets == -1 {
 					return fmt.Sprintf("%d", m.selectedProcess.NumSockets)
@@ -851,23 +845,16 @@ func (m DashboardModel) View() string {
 		)
 
 		content := lipgloss.JoinVertical(lipgloss.Left, title, "", info)
-		formBox := popupBox.Render(content)
-
-		helpWidth := m.width - 4
-		if helpWidth < 60 {
-			helpWidth = 60
-		}
-		help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(helpWidth).Align(lipgloss.Center).Render("[Press ESC to return to Dashboard]")
-
-		mainView := lipgloss.JoinVertical(lipgloss.Left, formBox, help)
-
-		return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
+		frame := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("62")).
+			Padding(1, 4)
+		formBox := outerBox(frame, content, boxWidth, boxHeight)
+		mainView := lipgloss.JoinVertical(lipgloss.Left, formBox, "", help)
+		return clampView(mainView, m.width, m.height)
 	}
 
-	contentWidth := m.width - 4
-	if contentWidth < 60 {
-		contentWidth = 60
-	}
+	contentWidth := l.contentWidth
 
 	var timeStr string
 	currentBoxStyle := boxStyle
@@ -882,142 +869,190 @@ func (m DashboardModel) View() string {
 		currentBoxStyle = currentBoxStyle.BorderForeground(lipgloss.Color("240")) // Grey border for live
 	}
 
-	// Extract history arrays for sparklines
-	var cpuHist []float64
-	var memHist []float64
-	var txHist []float64
-	var rxHist []float64
+	// 1. Search Bar (Full width)
+	searchLabel := "[/] SEARCH:"
+	if l.compact {
+		searchLabel = "[/]"
+	}
+	searchBox := outerBox(currentBoxStyle, fmt.Sprintf(" %s %s", titleStyle.Render(searchLabel), m.searchInput.View()), contentWidth, 0)
+	footerText := dashboardFooter(m, contentWidth, timeStr)
+	footer := lipgloss.NewStyle().Width(contentWidth).Align(lipgloss.Center).Render(footerText)
 
-	for i, h := range m.history {
-		cpuHist = append(cpuHist, h.TotalCPUPercentage)
-		memHist = append(memHist, h.TotalMemoryPercentage)
+	remain := m.height - lipgloss.Height(searchBox) - lipgloss.Height(footer) - 1 // 1 = gap above footer
+	if remain < 5 {
+		remain = 5
+	}
+	// SetHeight is pre-extra-newline; the table then sits inside a 2-row border.
+	m.table.SetHeight(remain - tableBoxVChrome - tableViewExtra)
 
-		if i > 0 {
-			prev := m.history[i-1]
-			deltaT := h.Timestamp.Sub(prev.Timestamp).Seconds()
-			if deltaT > 0 {
-				txHist = append(txHist, float64(h.NetBytesSent-prev.NetBytesSent)/deltaT)
-				rxHist = append(rxHist, float64(h.NetBytesRecv-prev.NetBytesRecv)/deltaT)
+	tableBox := outerBox(currentBoxStyle, m.table.View(), l.tableWidth, remain)
+
+	var middlePanel string
+	if l.showSidebar {
+		sidebarWidth := l.sidebarWidth
+		sparkOuter := sidebarWidth - boxChrome
+		if sparkOuter < 10 {
+			sparkOuter = 10
+		}
+		sparkInner := sparkOuter - boxBorder
+		if sparkInner < 8 {
+			sparkInner = 8
+		}
+		sparkStyle := currentBoxStyle.Padding(0, 0)
+
+		var cpuHist []float64
+		var memHist []float64
+		var txHist []float64
+		var rxHist []float64
+		for i, h := range m.history {
+			cpuHist = append(cpuHist, h.TotalCPUPercentage)
+			memHist = append(memHist, h.TotalMemoryPercentage)
+			if i > 0 {
+				prev := m.history[i-1]
+				deltaT := h.Timestamp.Sub(prev.Timestamp).Seconds()
+				if deltaT > 0 {
+					txHist = append(txHist, float64(h.NetBytesSent-prev.NetBytesSent)/deltaT)
+					rxHist = append(rxHist, float64(h.NetBytesRecv-prev.NetBytesRecv)/deltaT)
+				} else {
+					txHist = append(txHist, 0)
+					rxHist = append(rxHist, 0)
+				}
 			} else {
 				txHist = append(txHist, 0)
 				rxHist = append(rxHist, 0)
 			}
-		} else {
-			txHist = append(txHist, 0)
-			rxHist = append(rxHist, 0)
 		}
-	}
 
-	// 1. Search Bar (Full width)
-	searchBox := currentBoxStyle.Width(contentWidth).Render(fmt.Sprintf(" %s %s", titleStyle.Render("[/] SEARCH:"), m.searchInput.View()))
+		cpuSpark := drawSparkline(cpuHist, sparkInner, 3, "205", 100.0)
+		memSpark := drawSparkline(memHist, sparkInner, 3, "36", 100.0)
+		cpuBox := outerBox(sparkStyle, fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark), sparkOuter, 0)
+		memBox := outerBox(sparkStyle, fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark), sparkOuter, 0)
 
-	// 2. Sidebar (Fixed 35 chars)
-	sidebarWidth := 35
-	sparkWidth := sidebarWidth - 4
-
-	netBoxStyle := currentBoxStyle.Width(sparkWidth).Padding(0, 0)
-	innerSparkWidth := sparkWidth - 2
-
-	cpuSpark := drawSparkline(cpuHist, innerSparkWidth, 3, "205", 100.0)
-	memSpark := drawSparkline(memHist, innerSparkWidth, 3, "36", 100.0)
-	
-	cpuContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("CPU:"), snapshot.TotalCPUPercentage, cpuSpark)
-	memContent := fmt.Sprintf("%s %.1f%%\n%s", titleStyle.Render("MEM:"), snapshot.TotalMemoryPercentage, memSpark)
-	
-	cpuBox := netBoxStyle.Render(cpuContent)
-	memBox := netBoxStyle.Render(memContent)
-
-	var txRate, rxRate float64
-	if len(m.history) >= 2 {
-		curr := m.history[len(m.history)-1]
-		prev := m.history[len(m.history)-2]
-		deltaT := curr.Timestamp.Sub(prev.Timestamp).Seconds()
-		if deltaT > 0 {
-			txRate = float64(curr.NetBytesSent-prev.NetBytesSent) / deltaT
-			rxRate = float64(curr.NetBytesRecv-prev.NetBytesRecv) / deltaT
+		var txRate, rxRate float64
+		if len(m.history) >= 2 {
+			curr := m.history[len(m.history)-1]
+			prev := m.history[len(m.history)-2]
+			deltaT := curr.Timestamp.Sub(prev.Timestamp).Seconds()
+			if deltaT > 0 {
+				txRate = float64(curr.NetBytesSent-prev.NetBytesSent) / deltaT
+				rxRate = float64(curr.NetBytesRecv-prev.NetBytesRecv) / deltaT
+			}
 		}
-	}
 
-	txSpark := drawSparkline(txHist, innerSparkWidth, 1, "117", 0.0)
-	rxSpark := drawSparkline(rxHist, innerSparkWidth, 1, "42", 0.0)
+		txSpark := drawSparkline(txHist, sparkInner, 1, "117", 0.0)
+		rxSpark := drawSparkline(rxHist, sparkInner, 1, "42", 0.0)
+		txBox := outerBox(sparkStyle, fmt.Sprintf("%s %s/s\n%s", statStyle.Render("TX:"), formatBytes(txRate), txSpark), sparkOuter, 0)
+		rxBox := outerBox(sparkStyle, fmt.Sprintf("%s %s/s\n%s", statStyle.Render("RX:"), formatBytes(rxRate), rxSpark), sparkOuter, 0)
 
-	txContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("TX:"), formatBytes(txRate), txSpark)
-	rxContent := fmt.Sprintf("%s %s/s\n%s", statStyle.Render("RX:"), formatBytes(rxRate), rxSpark)
+		sidebarContent := fmt.Sprintf("%s\n%s\n\n%s\n%s\n%s\n\n",
+			cpuBox, memBox,
+			titleStyle.Render("NETWORK:"), txBox, rxBox,
+		)
 
-	txBox := netBoxStyle.Render(txContent)
-	rxBox := netBoxStyle.Render(rxContent)
+		sort.Slice(snapshot.Disks, func(i, j int) bool {
+			return snapshot.Disks[i].Mountpoint < snapshot.Disks[j].Mountpoint
+		})
 
-	sidebarContent := fmt.Sprintf("%s\n%s\n\n%s\n%s\n%s\n\n",
-		cpuBox, memBox,
-		titleStyle.Render("NETWORK:"), txBox, rxBox,
-	)
-
-	// Sort disks alphabetically by mountpoint for consistent UI rendering
-	sort.Slice(snapshot.Disks, func(i, j int) bool {
-		return snapshot.Disks[i].Mountpoint < snapshot.Disks[j].Mountpoint
-	})
-
-	for _, d := range snapshot.Disks {
-		diskLabel := "DISK (" + d.Mountpoint + ")"
-		if d.Mountpoint == "/" {
-			diskLabel = "SYSTEM DISK (/)"
+		barWidth := sparkInner
+		if barWidth < 4 {
+			barWidth = 4
 		}
-		
-		usedBytes := float64(d.TotalBytes - d.FreeBytes)
-		totalBytes := float64(d.TotalBytes)
-		usageStr := fmt.Sprintf("%.1f%% (%s / %s)", d.UsedPercent, formatBytes(usedBytes), formatBytes(totalBytes))
-		
-		diskBar := drawProgressBar(d.UsedPercent, sparkWidth-2, "208")
-		diskBar = fmt.Sprintf("[%s]", diskBar)
-		sidebarContent += fmt.Sprintf("%s  %s\n%s\n\n", titleStyle.Render(diskLabel+":"), usageStr, diskBar)
-	}
-
-	// Top 5 Hogs
-	topHogs := ""
-	limit := 5
-	if len(snapshot.Processes) < 5 {
-		limit = len(snapshot.Processes)
-	}
-	for i := 0; i < limit; i++ {
-		p := snapshot.Processes[i]
-		name := p.Name
-		maxNameLen := sidebarWidth - 20
-		if maxNameLen < 5 {
-			maxNameLen = 5
+		for _, d := range snapshot.Disks {
+			diskLabel := "DISK (" + d.Mountpoint + ")"
+			if d.Mountpoint == "/" {
+				diskLabel = "SYSTEM DISK (/)"
+			}
+			usedBytes := float64(d.TotalBytes - d.FreeBytes)
+			totalBytes := float64(d.TotalBytes)
+			usageStr := fmt.Sprintf("%.0f%% %s/%s", d.UsedPercent, formatBytes(usedBytes), formatBytes(totalBytes))
+			diskBar := fmt.Sprintf("[%s]", drawProgressBar(d.UsedPercent, barWidth, "208"))
+			sidebarContent += fmt.Sprintf("%s\n%s\n%s\n\n", titleStyle.Render(diskLabel), usageStr, diskBar)
 		}
-		if len(name) > maxNameLen {
-			name = name[:maxNameLen-3] + "..."
+
+		topHogs := ""
+		limit := 5
+		if len(snapshot.Processes) < 5 {
+			limit = len(snapshot.Processes)
 		}
-		topHogs += fmt.Sprintf("%d. %s [%.0f%%C | %.0f%%M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
-	}
+		for i := 0; i < limit; i++ {
+			p := snapshot.Processes[i]
+			name := p.Name
+			maxNameLen := sidebarWidth - 20
+			if maxNameLen < 5 {
+				maxNameLen = 5
+			}
+			if len(name) > maxNameLen {
+				name = name[:maxNameLen-3] + "..."
+			}
+			topHogs += fmt.Sprintf("%d. %s [%.0f%%C | %.0f%%M]\n", i+1, name, p.CPUPercentage, p.MemPercentage)
+		}
+		sidebarContent += "\n" + titleStyle.Render("TOP 5 PROCESSES:") + "\n" + topHogs
 
-	sidebarContent += "\n" + titleStyle.Render("TOP 5 PROCESSES:") + "\n" + topHogs
-
-	sidebarBox := currentBoxStyle.Width(sidebarWidth).Height(m.table.Height() + 2).Render(sidebarContent)
-
-	// 3. Process Table (Fill the exact remaining width so it aligns perfectly with searchBox)
-	tableBox := currentBoxStyle.Width(contentWidth - sidebarWidth - 2).Render(m.table.View())
-
-	// 4. Middle Panel (Join Sidebar + Table)
-	middlePanel := lipgloss.JoinHorizontal(lipgloss.Top, sidebarBox, tableBox)
-
-	// 5. Footer (Help & Time)
-	var helpText string
-	if m.isSorting {
-		helpText = "[0] DEFAULT  [1] PID  [2] NAME  [3] CPU  [4] MEM%  [5] MB  [6] SOCKETS  [Esc] CANCEL"
-	} else if m.searchInput.Focused() {
-		helpText = "[Enter/Down] APPLY FILTER  •  [Esc] CLEAR SEARCH  •  [Tab] CHANGE VIEW"
+		sidebarBox := outerBox(currentBoxStyle, sidebarContent, sidebarWidth, remain)
+		middlePanel = lipgloss.JoinHorizontal(lipgloss.Top, sidebarBox, tableBox)
 	} else {
-		helpText = "[Up/Down/j/k] NAVIGATE  •  [Enter] INSPECT  •  [/] SEARCH  •  [s] SORT  •  [Tab] CHANGE VIEW  •  [p] PAUSE  •  [<-/->] SCRUB"
+		middlePanel = tableBox
 	}
-	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).Render(helpText)
 
-	footerText := fmt.Sprintf("%s    %s", help, timeStr)
-	footer := lipgloss.NewStyle().MarginTop(1).Width(contentWidth).Align(lipgloss.Center).Render(footerText)
+	mainView := lipgloss.JoinVertical(lipgloss.Left, searchBox, middlePanel, "", footer)
+	return clampView(mainView, m.width, m.height)
+}
 
-	// Combine all vertically
-	mainView := lipgloss.JoinVertical(lipgloss.Left, searchBox, middlePanel, footer)
+func renderBrand(width int) string {
+	if width < 72 {
+		return logoStyle.Width(width).MaxWidth(width).Render("WatchHog")
+	}
+	return logoStyle.Width(width).MaxWidth(width).Render(watchhogLogo)
+}
 
-	// Center the entire layout in the terminal
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
+func dashboardFooter(m DashboardModel, width int, timeStr string) string {
+	treeHint := "[t] TREE"
+	if m.showTree {
+		treeHint = "[t] FLAT"
+	}
+	helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+
+	var options []string
+	switch {
+	case m.isSorting:
+		options = []string{
+			"[0] DEFAULT  [1] PID  [2] NAME  [3] CPU  [4] MEM%  [5] MB  [6] SOCKETS  [Esc] CANCEL",
+			"[0]DEF [1]PID [2]NAME [3]CPU [4]MEM [5]MB [6]SOCK [Esc]",
+			"[0-6] sort  [Esc]",
+		}
+	case m.searchInput.Focused():
+		options = []string{
+			"[Enter/Down] APPLY FILTER  •  [Esc] CLEAR SEARCH  •  [Tab] CHANGE VIEW",
+			"[Enter] APPLY  [Esc] CLEAR  [Tab]",
+		}
+	default:
+		options = []string{
+			"[↑↓] NAV  [Enter] INSPECT  [/] [s] SORT  " + treeHint + "  [p] PAUSE  [←→] SCRUB  [Tab]  [Q]",
+			"[↑↓] [/] [s] " + treeHint + " [p] [Enter] [Tab] [Q]",
+			"[↑↓] [s] " + treeHint + " [p] [Tab] [Q]",
+		}
+	}
+
+	for _, help := range options {
+		line := helpStyle.Render(help) + "  " + timeStr
+		if lipgloss.Width(line) <= width {
+			return line
+		}
+	}
+	shortest := options[len(options)-1]
+	helpLine := helpStyle.Render(shortest)
+	if lipgloss.Width(helpLine) <= width {
+		return helpLine + "\n" + timeStr
+	}
+	return helpLine
+}
+
+func clampView(view string, width, height int) string {
+	if width < 1 {
+		width = 1
+	}
+	if height < 1 {
+		height = 1
+	}
+	return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(view)
 }

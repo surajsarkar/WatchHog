@@ -93,7 +93,8 @@ func (orchestrator *Orchestrator) Run(context context.Context) {
 // processSnapshot handles a single snapshot: logging it and checking against thresholds.
 func (orchestrator *Orchestrator) processSnapshot(systemSnapshot models.ResourceSnapshot) {
 	if orchestrator.apiServer != nil {
-		orchestrator.apiServer.UpdateLatestSnapshot(systemSnapshot)
+		// Publish a copy so log truncation (TopK) cannot shrink the live /metrics list.
+		orchestrator.apiServer.UpdateLatestSnapshot(cloneSnapshot(systemSnapshot))
 	}
 
 	orchestrator.writeToJSONLLog(systemSnapshot)
@@ -123,7 +124,9 @@ func (orchestrator *Orchestrator) writeToJSONLLog(systemSnapshot models.Resource
 	cfg := orchestrator.GetConfig()
 
 	if len(systemSnapshot.Processes) > cfg.TopK {
-		systemSnapshot.Processes = systemSnapshot.Processes[:cfg.TopK]
+		trimmed := make([]models.ProcessStats, cfg.TopK)
+		copy(trimmed, systemSnapshot.Processes[:cfg.TopK])
+		systemSnapshot.Processes = trimmed
 	}
 
 	// Apply logging threshold optimization: only save processes if system is actually under strain

@@ -1,5 +1,5 @@
 version: 2
-project_name: watchtower
+project_name: watchhog
 
 before:
   hooks:
@@ -13,8 +13,8 @@ builds:
     goarch:
       - amd64
       - arm64
-    main: ./cmd/watchtower
-    binary: watchtower
+    main: ./cmd/wtop
+    binary: watchhog
 
 archives:
   - format: tar.gz

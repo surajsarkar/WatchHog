@@ -34,7 +34,21 @@ func (api *APIServer) SetOrchestrator(o *Orchestrator) {
 func (api *APIServer) UpdateLatestSnapshot(snapshot models.ResourceSnapshot) {
 	api.mutex.Lock()
 	defer api.mutex.Unlock()
-	api.latestSnapshot = snapshot
+	api.latestSnapshot = cloneSnapshot(snapshot)
+}
+
+func cloneSnapshot(snapshot models.ResourceSnapshot) models.ResourceSnapshot {
+	if n := len(snapshot.Processes); n > 0 {
+		procs := make([]models.ProcessStats, n)
+		copy(procs, snapshot.Processes)
+		snapshot.Processes = procs
+	}
+	if n := len(snapshot.Disks); n > 0 {
+		disks := make([]models.DiskStats, n)
+		copy(disks, snapshot.Disks)
+		snapshot.Disks = disks
+	}
+	return snapshot
 }
 
 // handleGetMetrics returns the most recent system snapshot as JSON.

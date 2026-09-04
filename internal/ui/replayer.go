@@ -19,13 +19,13 @@ func LoadHistoricalLogs(filePath string) ([]models.ResourceSnapshot, error) {
 	defer file.Close()
 
 	var history []models.ResourceSnapshot
-	
+
 	// A scanner is much more memory efficient than reading the whole file into RAM at once.
 	scanner := bufio.NewScanner(file)
 
 	for scanner.Scan() {
 		line := scanner.Bytes()
-		
+
 		// Skip empty lines
 		if len(line) == 0 {
 			continue
@@ -37,7 +37,7 @@ func LoadHistoricalLogs(filePath string) ([]models.ResourceSnapshot, error) {
 			// rather than failing the whole time-travel feature.
 			continue
 		}
-		
+
 		history = append(history, snapshot)
 	}
 

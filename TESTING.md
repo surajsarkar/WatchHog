@@ -1,9 +1,9 @@
-# Testing Watchtower
+# Testing WatchHog
 
-This document outlines the testing philosophy, instructions, and specific edge-cases covered in the Watchtower test suite. If you are contributing PRs, your code must pass these tests, and any new features must include corresponding test coverage.
+This document outlines the testing philosophy, instructions, and specific edge-cases covered in the WatchHog test suite. If you are contributing PRs, your code must pass these tests, and any new features must include corresponding test coverage.
 
 ## Philosophy
-Watchtower is a system daemon that runs with elevated privileges to access OS-level metrics (`/proc`). Because of this, our testing philosophy is deeply paranoid. We do not just test the "happy path." We actively test against:
+WatchHog is a system daemon that runs with elevated privileges to access OS-level metrics (`/proc`). Because of this, our testing philosophy is deeply paranoid. We do not just test the "happy path." We actively test against:
 - **Concurrency & Data Races**: The daemon is highly concurrent. Tests must ensure no map read/write panics exist.
 - **Resource Exhaustion (DoS)**: Malformed configurations, massive strings, or zero-value bounds that could trigger infinite spin-loops or OOM crashes.
 - **Silent Failures**: Network timeouts (SMTP/Slack) must gracefully recover without crashing the daemon.
@@ -34,9 +34,9 @@ go test ./... -v -race
 - **ANSI Injection**: The UI explicitly tests for control-character scrubbing so process names with malicious bash escape sequences cannot break the terminal layout or execute code (`TestDashboardModel_ANSIEscapes`).
 - **OOB Panics**: Form interactions and list selections are tested against Out-Of-Bounds (OOB) array panics when no data is present.
 
-### 5. `cmd/watchtower` (Entrypoint)
+### 5. `cmd/wtop` (Entrypoint)
 - **Configuration Sanitization**: If a user sets `poll_interval` or `top_k` to `0` or negative values, `loadConfig` aggressively overrides them back to safe bounds to prevent the daemon from immediately dropping into a 100% CPU spin-loop (`TestLoadConfig_ZeroValueSanitization`).
-- **File Corruption Recovery**: If `~/.watchtower/config.json` is partially written or corrupted, the daemon falls back to safe defaults rather than panicking on boot.
+- **File Corruption Recovery**: If `~/.watchhog/config.json` is partially written or corrupted, the daemon falls back to safe defaults rather than panicking on boot.
 
 ## Writing Tests (Contributor Guide)
 
@@ -57,13 +57,27 @@ We **do not** use third-party assertion libraries like `testify`. We keep the de
 - If your PR introduces a new feature or endpoint, you must maintain the existing test coverage baseline. PRs that drop overall project coverage will be rejected.
 
 ## End-to-End Metrics Validation
-Because Watchtower is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`).
-We provide an automated "Shadow Benchmarking" script in `e2e_tests/validator/main.go`.
+Because WatchHog is heavily reliant on OS-level metrics, unit tests are not enough. We must ensure our metric calculation logic identically matches native Linux system tools (`free`, `top`, `/proc/stat`) and that the live process table is complete versus htop.
+
+### Process list completeness
+Every validator tick checks that every process htop would show (kernel threads hidden, userland threads hidden) is present in WatchHog's `/metrics` snapshot. A smoke test that starts its own daemon also lives in `e2e_tests/processlist`.
+
+```bash
+go test ./e2e_tests/processlist -v -count=1
+```
+
+To confirm the list stays complete for a period of time, run the validator against a live daemon:
+
+```bash
+go run ./e2e_tests/validator -duration 10m
+```
+
+Each tick prints `ProcessList=PASS|FAIL (htop=N watchhog=N missing=N)`. When the duration ends (or you hit Ctrl+C), the summary reports how many ticks matched. Exit code 0 means the process list held for the whole run.
 
 ### Running the E2E Validator
-1. Start the Watchtower daemon: `go run cmd/watchtower/main.go daemon`
-2. Run the validator: `go run e2e_tests/validator/main.go`
+1. Start the WatchHog daemon: `go run ./cmd/wtop daemon`
+2. Run the validator: `go run ./e2e_tests/validator -duration 10m`
 
-The validator will indefinitely poll `/api/status` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), the script outputs a raw context dump (containing full `free` and `cat /proc/stat` states) to `discrepancy_dumps/` to help you perfectly trace the mathematical drift.
+The validator polls `/metrics` while simultaneously querying native system commands. It generates a continuous `discrepancy_report.csv`. If any metric variance exceeds our tolerance thresholds (e.g., ±3% CPU, ±500MB Memory), or if any htop process is missing from WatchHog, the script outputs a raw context dump to `discrepancy_dumps/` to help you perfectly trace the drift.
 
 **Mandatory:** Any PR that modifies logic inside `internal/metrics/producer.go` must be accompanied by proof of a clean run of the E2E validator for at least 10 minutes.

@@ -25,6 +25,15 @@ type configSavedMsg struct {
 	err error
 }
 
+type clearStatusMsg struct{}
+
+func clearStatusCmd() tea.Cmd {
+	return func() tea.Msg {
+		time.Sleep(3 * time.Second)
+		return clearStatusMsg{}
+	}
+}
+
 func fetchConfigCmd(apiPort int) tea.Cmd {
 	return func() tea.Msg {
 		client := http.Client{Timeout: 2 * time.Second}
@@ -61,6 +70,7 @@ type SettingsModel struct {
 	inputs                []textinput.Model
 	profilingEnabled      bool
 	socketTrackingEnabled bool
+	ignoreIdle            bool
 	slackEnabled          bool
 	emailEnabled          bool
 	focusIndex            int
@@ -77,6 +87,7 @@ func NewSettingsModel(apiPort int) SettingsModel {
 		focusIndex:            0,
 		profilingEnabled:      false,
 		socketTrackingEnabled: false,
+		ignoreIdle:            true,
 		slackEnabled:          false,
 		emailEnabled:          false,
 		apiPort:               apiPort,
@@ -139,7 +150,7 @@ func NewSettingsModel(apiPort int) SettingsModel {
 			t.EchoCharacter = '*'
 		case 15:
 			t.Prompt = " FROM ADDRESS: "
-			t.Placeholder = "watchtower@localhost"
+			t.Placeholder = "watchhog@localhost"
 		case 16:
 			t.Prompt = " TO ADDRESSES (CSV): "
 			t.Placeholder = "dev@company.com"
@@ -162,6 +173,16 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		inputWidth := msg.Width - 28
+		if inputWidth < 10 {
+			inputWidth = 10
+		}
+		if inputWidth > 60 {
+			inputWidth = 60
+		}
+		for i := range m.inputs {
+			m.inputs[i].Width = inputWidth
+		}
 		return m, nil
 
 	case configReceivedMsg:
@@ -180,6 +201,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 
 			m.profilingEnabled = m.config.EnableProfiling
 			m.socketTrackingEnabled = m.config.EnableSocketTracking
+			m.ignoreIdle = m.config.IgnoreIdle
 
 			m.slackEnabled = m.config.Alerting.Slack.Enabled
 			m.inputs[10].SetValue(m.config.Alerting.Slack.WebhookURL)
@@ -202,9 +224,14 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 	case configSavedMsg:
 		if msg.err == nil {
 			m.status = "Configuration pushed to Daemon live!"
+			cmds = append(cmds, clearStatusCmd())
 		} else {
 			m.status = "Error saving config: " + msg.err.Error()
 		}
+		return m, tea.Batch(cmds...)
+
+	case clearStatusMsg:
+		m.status = "Config loaded from daemon."
 		return m, nil
 
 	case tea.KeyMsg:
@@ -212,12 +239,12 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 		case "up", "shift+tab":
 			m.focusIndex--
 			if m.focusIndex < 0 {
-				m.focusIndex = 20 // 21 total focusable items (0 to 19)
+				m.focusIndex = 21
 			}
 			cmds = append(cmds, m.updateFocus())
 		case "down", "tab":
 			m.focusIndex++
-			if m.focusIndex > 20 {
+			if m.focusIndex > 21 {
 				m.focusIndex = 0
 			}
 			cmds = append(cmds, m.updateFocus())
@@ -226,9 +253,11 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.profilingEnabled = !m.profilingEnabled
 			} else if m.focusIndex == 10 {
 				m.socketTrackingEnabled = !m.socketTrackingEnabled
-			} else if m.focusIndex == 12 {
+			} else if m.focusIndex == 11 {
+				m.ignoreIdle = !m.ignoreIdle
+			} else if m.focusIndex == 13 {
 				m.slackEnabled = !m.slackEnabled
-			} else if m.focusIndex == 14 {
+			} else if m.focusIndex == 15 {
 				m.emailEnabled = !m.emailEnabled
 			}
 		case "enter":
@@ -288,6 +317,7 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 				m.config.LogRetentionDays = retentionDays
 				m.config.EnableProfiling = m.profilingEnabled
 				m.config.EnableSocketTracking = m.socketTrackingEnabled
+				m.config.IgnoreIdle = m.ignoreIdle
 
 				m.config.Alerting.Cooldown = time.Duration(cooldownMins * float64(time.Minute))
 				m.config.Alerting.Slack.WebhookURL = slackUrl
@@ -321,16 +351,17 @@ func (m SettingsModel) Update(msg tea.Msg) (SettingsModel, tea.Cmd) {
 func (m *SettingsModel) updateFocus() tea.Cmd {
 	var cmds []tea.Cmd
 
-	// Map focusIndex (0-17) to textinput index (0-14)
+	// Map focusIndex to textinput index. Gaps are boolean toggles.
 	inputFocusMap := map[int]int{
 		0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8,
 		// 9 is Profiling Toggle
 		// 10 is Socket Tracking Toggle
-		11: 9, // Alert Cooldown
-		// 12 is Slack Toggle
-		13: 10,
-		// 14 is Email Toggle
-		15: 11, 16: 12, 17: 13, 18: 14, 19: 15, 20: 16,
+		// 11 is Ignore Idle Toggle
+		12: 9, // Alert Cooldown
+		// 13 is Slack Toggle
+		14: 10,
+		// 15 is Email Toggle
+		16: 11, 17: 12, 18: 13, 19: 14, 20: 15, 21: 16,
 	}
 
 	for i := 0; i < len(m.inputs); i++ {
@@ -366,16 +397,23 @@ func (m SettingsModel) renderToggle(label string, enabled bool, focused bool) st
 }
 
 func (m SettingsModel) View() string {
-	boxWidth := m.width - 4
-	if boxWidth < 60 {
-		boxWidth = 60
+	boxWidth := m.width - 2
+	if boxWidth < 20 {
+		boxWidth = 20
+	}
+	if m.width > 0 && boxWidth > m.width {
+		boxWidth = m.width
 	}
 
-	logo := logoStyle.Width(boxWidth).Render(watchtowerLogo)
+	logo := logoStyle.Width(boxWidth).MaxWidth(boxWidth).Render(models.BrandName)
+	logoLines := 1
 
-	boxHeight := m.height - 11 // Logo height is 7. 7 + (m.height - 11) = m.height - 4 (Identical to Dashboard)
-	if boxHeight < 20 {
-		boxHeight = 20
+	boxHeight := m.height - logoLines - 4
+	if boxHeight < 8 {
+		boxHeight = 8
+	}
+	if m.height > 0 && boxHeight > m.height-2 {
+		boxHeight = m.height - 2
 	}
 
 	box := lipgloss.NewStyle().
@@ -399,6 +437,7 @@ func (m SettingsModel) View() string {
 	}
 	b.WriteString(m.renderToggle("PPROF PROFILING:", m.profilingEnabled, m.focusIndex == 9) + "\n")
 	b.WriteString(m.renderToggle("SOCKET TRACKING:", m.socketTrackingEnabled, m.focusIndex == 10) + "\n")
+	b.WriteString(m.renderToggle("IGNORE IDLE:", m.ignoreIdle, m.focusIndex == 11) + "\n")
 
 	b.WriteString(sectionStyle.Render("ALERTS"))
 	b.WriteString("\n")
@@ -406,12 +445,12 @@ func (m SettingsModel) View() string {
 
 	b.WriteString(subSectionStyle.Render("SLACK"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 12) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.slackEnabled, m.focusIndex == 13) + "\n")
 	b.WriteString(m.inputs[10].View() + "\n")
 
 	b.WriteString(subSectionStyle.Render("EMAIL"))
 	b.WriteString("\n")
-	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 14) + "\n")
+	b.WriteString(m.renderToggle("ENABLE:", m.emailEnabled, m.focusIndex == 15) + "\n")
 	for i := 11; i < 17; i++ {
 		b.WriteString(m.inputs[i].View() + "\n")
 	}
@@ -421,9 +460,12 @@ func (m SettingsModel) View() string {
 	content := lipgloss.JoinVertical(lipgloss.Left, title, b.String(), status)
 	formBox := box.Render(content)
 
-	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).Align(lipgloss.Center).Render("[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon")
+	helpText := "[Up/Down/Tab] Navigate  •  [Space] Toggle  •  [Enter] Push live to Daemon"
+	if boxWidth < 64 {
+		helpText = "[↑↓]  [Space] Toggle  [Enter] Save"
+	}
+	help := lipgloss.NewStyle().Foreground(lipgloss.Color("240")).MarginTop(1).Width(boxWidth).MaxWidth(boxWidth).Align(lipgloss.Center).Render(helpText)
 
 	mainView := lipgloss.JoinVertical(lipgloss.Left, logo, formBox, help)
-
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, mainView)
+	return clampView(mainView, m.width, m.height)
 }

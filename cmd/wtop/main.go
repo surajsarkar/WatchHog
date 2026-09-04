@@ -22,8 +22,8 @@ var profileFlag bool
 
 func main() {
 	var rootCmd = &cobra.Command{
-		Use:   "watchtower",
-		Short: "Watchtower is a low-overhead system monitor and alerting TUI",
+		Use:   "watchhog",
+		Short: "WatchHog is a low-overhead system monitor and alerting TUI",
 	}
 
 	var daemonCmd = &cobra.Command{
@@ -38,8 +38,12 @@ func main() {
 		Use:   "ui",
 		Short: "Start the Bubble Tea TUI dashboard",
 		Run: func(cmd *cobra.Command, args []string) {
-			homeDir, _ := os.UserHomeDir()
-			configPath := filepath.Join(homeDir, ".watchtower", "config.json")
+			dataDir, err := models.DataDir()
+			if err != nil {
+				fmt.Printf("Error resolving data directory: %v\n", err)
+				os.Exit(1)
+			}
+			configPath := filepath.Join(dataDir, "config.json")
 			config := models.LoadConfig(configPath)
 
 			p := tea.NewProgram(ui.NewMainModel(config.APIPort, replayFile), tea.WithAltScreen())
@@ -61,9 +65,8 @@ func main() {
 	}
 }
 
-
 func runDaemon(cmd *cobra.Command, args []string) {
-	fmt.Println("Starting Watchtower Daemon...")
+	fmt.Println("Starting WatchHog Daemon...")
 
 	// 1. Setup graceful shutdown context
 	ctx, cancel := context.WithCancel(context.Background())
@@ -77,19 +80,18 @@ func runDaemon(cmd *cobra.Command, args []string) {
 		cancel()
 	}()
 
-	// 2. Setup ~/.watchtower directory for config and logs
-	homeDir, err := os.UserHomeDir()
+	// 2. Setup data directory for config and logs (~/.watchhog, or ~/.watchtower for existing installs)
+	dataDir, err := models.DataDir()
 	if err != nil {
-		log.Fatalf("Failed to get user home directory: %v", err)
+		log.Fatalf("Failed to resolve data directory: %v", err)
 	}
 
-	watchtowerDir := filepath.Join(homeDir, ".watchtower")
-	if err := os.MkdirAll(watchtowerDir, 0755); err != nil {
-		log.Fatalf("Failed to create .watchtower directory: %v", err)
+	if err := os.MkdirAll(dataDir, 0755); err != nil {
+		log.Fatalf("Failed to create data directory: %v", err)
 	}
 
-	configPath := filepath.Join(watchtowerDir, "config.json")
-	logFilePath := filepath.Join(watchtowerDir, "history.jsonl")
+	configPath := filepath.Join(dataDir, "config.json")
+	logFilePath := filepath.Join(dataDir, "history.jsonl")
 
 	config := models.LoadConfig(configPath)
 	if profileFlag {
@@ -123,5 +125,3 @@ func runDaemon(cmd *cobra.Command, args []string) {
 	// 6. Start the Event Loop
 	orchestrator.Run(ctx)
 }
-
-
