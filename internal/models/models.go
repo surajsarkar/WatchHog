@@ -112,6 +112,7 @@ type Config struct {
 	LogRetentionDays             int           `json:"log_retention_days"`
 	EnableProfiling              bool          `json:"enable_profiling"`
 	EnableSocketTracking         bool          `json:"enable_socket_tracking"`
+	IgnoreIdle                   bool          `json:"ignore_idle"`
 	APIPort                      int           `json:"api_port"`
 	Alerting                     AlertConfig   `json:"alerting"`
 }
@@ -128,6 +129,7 @@ func LoadConfig(path string) Config {
 		PollInterval:                 2 * time.Second,
 		LogRetentionDays:             7,
 		EnableSocketTracking:         false,
+		IgnoreIdle:                   true,
 		APIPort:                      9099,
 		Alerting: AlertConfig{
 			Cooldown: 2 * time.Hour,
