@@ -43,7 +43,7 @@ func TestOrchestrator_AlertCooldowns(t *testing.T) {
 	o, _ := NewOrchestrator(cfg, "", logPath, alertChan, nil)
 
 	snap := models.ResourceSnapshot{TotalCPUPercentage: 99.0}
-	
+
 	// 1. Initial breach should alert
 	o.processSnapshot(snap)
 	select {
@@ -87,5 +87,47 @@ func TestOrchestrator_LogTruncation(t *testing.T) {
 
 	if len(written.Processes) != 2 {
 		t.Fatalf("expected log to drop trailing processes, got %d processes saved", len(written.Processes))
+	}
+}
+
+func TestProcessSnapshot_LiveMetricsKeepFullProcessList(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "test.jsonl")
+	api := NewAPIServer()
+	o, err := NewOrchestrator(models.Config{
+		TopK:                         2,
+		LogCPUThresholdPercentage:    1,
+		LogMemoryThresholdPercentage: 1,
+	}, "", logPath, nil, api)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snap := models.ResourceSnapshot{
+		TotalCPUPercentage:    50,
+		TotalMemoryPercentage: 50,
+		Processes: []models.ProcessStats{
+			{PID: 1}, {PID: 2}, {PID: 3}, {PID: 4},
+		},
+	}
+	o.processSnapshot(snap)
+
+	api.mutex.RLock()
+	got := len(api.latestSnapshot.Processes)
+	api.mutex.RUnlock()
+	if got != 4 {
+		t.Fatalf("live /metrics was truncated to %d processes, want the full list of 4", got)
+	}
+
+	o.logFile.Close()
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written models.ResourceSnapshot
+	if err := json.Unmarshal(b, &written); err != nil {
+		t.Fatal(err)
+	}
+	if len(written.Processes) != 2 {
+		t.Fatalf("log should still honor TopK=2, got %d", len(written.Processes))
 	}
 }
