@@ -49,7 +49,7 @@ WatchHog is the structured, open-source, compiled Go version of that life-saving
 - **Hierarchical Process Inspector**: View a unified process tree to identify parent-child relationships and see detailed execution metrics like Uptime, User/Sys CPU Time, and Threads.
 - **Advanced Query Engine**: The TUI includes a powerful search bar with a built-in query language. Stack filters like `@cpu:>10 @mem:<50 @user:root` with instant autocomplete to isolate exact processes in milliseconds.
 - **Dynamic Hot-Swapping**: Update thresholds, notification cooldowns, and polling intervals via the UI; the daemon applies changes instantly via a local API without dropping a tick.
-- **Persistent State**: Configurations and logs are cleanly stored in `~/.watchhog/`.
+- **Persistent State**: On first run, WatchHog creates `~/.watchhog/` in your home directory for config and logs.
 - **Log Rotation & GC**: Historical JSONL logs are automatically capped at 5MB, rotated, and cleaned up by a Garbage Collector after a configurable retention period.
 - **Time-Travel Debugging**: Writes a continuous `JSONL` state file. You can replay these logs in the TUI to scrub backward in time and locate resource spikes.
 - **Alert Fatigue Prevention**: Built-in Alert Cooldown engine mutates notifications per category to prevent spam.
@@ -94,6 +94,8 @@ The query engine applies implicit AND logic across space-separated terms. You ca
 Interested in contributing? Check out our [Contributing Guide](CONTRIBUTING.md) for detailed architecture diagrams and instructions on how to extend the tool.
 
 ## Usage
+
+On first run, WatchHog creates `~/.watchhog/` in your home directory and stores `config.json` and `history.jsonl` there.
 
 ### 1. Start the Daemon
 Run the daemon in the background to start monitoring your system and enforcing thresholds.
