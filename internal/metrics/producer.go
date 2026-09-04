@@ -172,28 +172,30 @@ func gatherMetrics(cfg models.Config) (models.ResourceSnapshot, error) {
 			memPercentage = (float64(memoryUsedInBytes) / float64(totalInstalledMemory)) * 100.0
 		}
 
-		if cpuUsagePercentage > 0.1 || memPercentage > 0.1 {
-			processStatisticsList = append(processStatisticsList, models.ProcessStats{
-				PID:            cachedProc.Pid,
-				PPID:           ppid,
-				Name:           processName,
-				User:           user,
-				Exe:            exe,
-				Cmdline:        cmdline,
-				Status:         strings.Join(status, ","),
-				NumThreads:     numThreads,
-				CreateTime:     createTime,
-				CPUTimeUser:    cpuUser,
-				CPUTimeSystem:  cpuSystem,
-				CPUPercentage:  cpuUsagePercentage,
-				MemPercentage:  memPercentage,
-				MemBytes:       memoryUsedInBytes,
-				NumSockets:     numSockets,
-				NumTCPSockets:  numTCPSockets,
-				NumUDPSockets:  numUDPSockets,
-				NumUNIXSockets: numUNIXSockets,
-			})
+		if cfg.IgnoreIdle && cpuUsagePercentage <= 0.1 && memPercentage <= 0.1 {
+			continue
 		}
+
+		processStatisticsList = append(processStatisticsList, models.ProcessStats{
+			PID:            cachedProc.Pid,
+			PPID:           ppid,
+			Name:           processName,
+			User:           user,
+			Exe:            exe,
+			Cmdline:        cmdline,
+			Status:         strings.Join(status, ","),
+			NumThreads:     numThreads,
+			CreateTime:     createTime,
+			CPUTimeUser:    cpuUser,
+			CPUTimeSystem:  cpuSystem,
+			CPUPercentage:  cpuUsagePercentage,
+			MemPercentage:  memPercentage,
+			MemBytes:       memoryUsedInBytes,
+			NumSockets:     numSockets,
+			NumTCPSockets:  numTCPSockets,
+			NumUDPSockets:  numUDPSockets,
+			NumUNIXSockets: numUNIXSockets,
+		})
 	}
 
 	// Swap the cache to clear out dead processes securely
